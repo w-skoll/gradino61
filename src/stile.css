@@ -43,15 +43,13 @@ a { color: inherit; }
 .contatore { font-family: var(--titoli); line-height: 1; display: flex; align-items: baseline; gap: .4rem; }
 .contatore b { font-weight: 400; font-size: 2.5rem; color: var(--giallo); }
 
-/* ---------- Cartellini dei gruppi ---------- */
-.etichette { position: fixed; inset: 0; height: 100lvh; overflow: hidden; pointer-events: none; }
-.etichette span {
+/* ---------- Cartellino "Noi siamo qui" ---------- */
+.etichetta { position: fixed; inset: 0; height: 100lvh; overflow: hidden; pointer-events: none; }
+.etichetta span {
   position: absolute; left: 0; top: 0; padding: .28rem .6rem; white-space: nowrap; opacity: 0; transition: opacity .25s;
-  background: var(--panna); color: var(--rosso); font: 400 .9rem/1.2 var(--titoli); will-change: transform;
+  background: var(--giallo); color: var(--rosso); font: 400 1.05rem/1.2 var(--titoli); will-change: transform;
 }
-.etichette span::after { content: ''; position: absolute; left: 50%; top: 100%; width: 2px; height: var(--filo, 18px); background: var(--panna); }
-.etichette .noi { background: var(--giallo); font-size: 1.05rem; }
-.etichette .noi::after { background: var(--giallo); }
+.etichetta span::after { content: ''; position: absolute; left: 50%; top: 100%; width: 2px; height: 18px; background: var(--giallo); }
 
 /* ---------- Tappe ---------- */
 .tappa { position: relative; height: calc(var(--alta) * 1svh); }
@@ -120,8 +118,7 @@ h2 { font: 400 clamp(1.7rem, 4.2vw, 3.5rem)/1.04 var(--titoli); letter-spacing: 
   .testata nav { gap: .9rem; }
   .contatore { font-size: 0; }
   .contatore b { font-size: 2.1rem; }
-  .etichette span { font-size: .72rem; padding: .2rem .4rem; }
-  .etichette .noi { font-size: .85rem; }
+  .etichetta span { font-size: .85rem; }
   .telo-chi { grid-template-columns: 1fr; }
   .chi-foto { height: 23svh; order: -1; }
   .chi-testo { gap: .7rem; line-height: 1.45; }
@@ -138,7 +135,7 @@ html:not(.sale) .quadro { position: relative; height: auto; opacity: 1 !importan
 html:not(.sale) .quadro > * { pointer-events: auto; }
 html:not(.sale) .quadro-ingresso { min-height: 100svh; }
 html:not(.sale) .ancora { top: 0 !important; }
-html:not(.sale) :is(.contatore, .guarda, .etichette) { display: none; }
+html:not(.sale) :is(.contatore, .guarda, .etichetta) { display: none; }
 html:not(.sale) .telo::before, html:not(.sale) .telo::after { height: calc(100% + 4rem); }
 html:not(.sale) .testata { position: absolute; }
 html:not(.sale) .testata nav { margin-left: auto; }

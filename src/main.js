@@ -58,33 +58,16 @@ function camera(t) {
   return P.filaDa(r)
 }
 
-// ---------- cartellini ----------
-const contenitore = $('#etichette'); let cartelli = []
-function creaCartelli() {
-  cartelli = [{ nome: 'Noi siamo qui', v: stadio.noi, noi: true }, ...stadio.punti].map(p => {
-    const el = document.createElement('span'); el.textContent = p.nome; if (p.noi) el.className = 'noi'
-    contenitore.append(el); return { ...p, el, w: el.offsetWidth, h: el.offsetHeight }
-  })
-}
-function cartellini(mostraTutti, mostraNoi, W, H) {
-  const messi = [], visti = []
-  for (const c of cartelli) {
-    let vis = c.noi ? mostraNoi : mostraTutti
-    if (vis) {
-      tmp.copy(c.v).project(stadio.camera)
-      const x = (tmp.x * 0.5 + 0.5) * W, y = (-tmp.y * 0.5 + 0.5) * H - c.h - 18
-      vis = tmp.z < 1 && x > c.w / 2 + 6 && x < W - c.w / 2 - 6 && y > 64 && y < H - 90
-      if (vis) visti.push({ c, x, y })
-    }
-    c.el.style.opacity = vis ? 1 : 0
+// ---------- cartellino "Noi siamo qui", solo in apertura ----------
+const noi = $('#noi')
+function cartellino(mostra, W, H) {
+  if (mostra) {
+    tmp.copy(stadio.noi).project(stadio.camera)
+    const w = noi.offsetWidth, x = (tmp.x * 0.5 + 0.5) * W, y = (-tmp.y * 0.5 + 0.5) * H - noi.offsetHeight - 18
+    mostra = x > w / 2 + 6 && x < W - w / 2 - 6 && y > 64
+    noi.style.transform = `translate(${x - w / 2}px,${y}px)`
   }
-  // dal piu' basso al piu' alto: chi si sovrappone sale, e il filo si allunga fino al suo posto
-  for (const { c, x, y: y0 } of visti.sort((a, b) => b.y - a.y)) {
-    let y = y0
-    for (let k = 0; k < 9; k++) { const u = messi.find(m => Math.abs(m.x - x) < (m.w + c.w) / 2 + 6 && Math.abs(m.y - y) < c.h + 5); if (!u) break; y = u.y - c.h - 7 }
-    messi.push({ x, y, w: c.w })
-    c.el.style.transform = `translate(${x - c.w / 2}px,${y}px)`; c.el.style.setProperty('--filo', `${y0 - y + 18}px`)
-  }
+  noi.style.opacity = mostra ? 1 : 0
 }
 
 // ---------- ciclo ----------
@@ -120,7 +103,7 @@ function quadro(ora) {
   const cima = tappe[4].cima, sguardo = libero && s > cima + 1.55 * vh && finale < 0.25
   guarda.style.opacity = sguardo ? 1 : 0
   stadio.disegna(tempo, T < 1 ? 0.95 : T < 3.4 ? 0.55 : 1, finale > 0.3 ? 1 : T > 1.55 && T < 1.9 ? 0.9 : 0.4)
-  cartellini(sguardo, sguardo ? false : T < 0.25, innerWidth, stadio.renderer.domElement.clientHeight)
+  cartellino(T < 0.25, innerWidth, stadio.renderer.domElement.clientHeight)
   if (finale > 0.02) telo.disegna(tempo, finale)
 }
 
@@ -186,7 +169,6 @@ function adatta() {
 }
 await Promise.all(['16px "Russo One"', '16px Satisfy', '500 16px "Exo 2"', '700 16px "Exo 2"'].map(f => document.fonts.load(f))).catch(() => {})
 try { stadio = creaOlimpico($('#stadio'), { leggero }) } catch (e) { console.warn('3D non disponibile, uso la versione ferma', e) }
-if (stadio) creaCartelli()
 adatta()
 if (attivo3d && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView()
 $('#stadio').classList.toggle('pronto', !!stadio)
