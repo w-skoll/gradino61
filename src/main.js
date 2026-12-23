@@ -126,12 +126,12 @@ function creaAgganci() {
   const N = stadio.nostri, sopra = (i, y) => { const o = N.persone[i]; return new THREE.Vector3(o.position.x, o.userData.y + y, o.position.z) }, S = N.sedia.position
   const elenco = [
     ['Scarica i loghi', 'loghi', stadio.muraleP.clone().setY(stadio.muraleP.y - 0.75), -2.68, -2.35],
-    ['Sciarpa', 'sciarpa', N.sulMuro(0, 16.5), 2.58, 2.8], ['Maglietta', 'maglietta', N.sulMuro(-0.85, 14.47), 2.58, 2.8], ['Cappellino', 'cappellino', N.sulMuro(0, 14.47), 2.58, 2.8], ['Ordina', 'instagram', N.sulMuro(0.85, 14.47), 2.58, 2.8],
+    ['Sciarpa', 'sciarpa', N.sulMuro(1, 16.27), 2.58, 2.8], ['Maglietta', 'maglietta', N.sulMuro(-0.53, 15.8), 2.58, 2.8], ['Cappellino', 'cappellino', N.sulMuro(0.32, 15.8), 2.58, 2.8], ['Ordina', 'instagram', N.sulMuro(1.17, 15.8), 2.58, 2.8],
     ['Sciarpa', 'sciarpa', sopra(4, 1.28), 3.62, 3.84], ['Cappellino', 'cappellino', sopra(5, 1.98), 3.62, 3.84],
     ['Scegli il tuo adesivo', 'adesivi', S.clone().setY(S.y + 0.02), 3.97, 4.1],
   ]
   for (const [testo, azione, p, da, a] of elenco) {
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'bottone aggancio'; b.textContent = testo; b.hidden = true
+    const b = document.createElement('button'); b.type = 'button'; b.className = da === 2.58 ? 'aggancio muto' : 'aggancio'; b.textContent = testo; b.hidden = true
     b.addEventListener('click', () => scheda.apri(azione)); $('#agganci').append(b); agganci.push({ b, p, da, a })
   }
 }

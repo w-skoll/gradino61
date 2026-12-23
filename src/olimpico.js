@@ -528,7 +528,7 @@ export function creaOlimpico(canvas, { leggero }) {
   const mancini = nostri.omino({ pelle: '#d3a27f', capelli: '#2a1c14', barba: true, canta: true, maglia: '#a5182e', corti: '#eeeae6', calze: '#17171b', scarpe: '#d7e02a', mani: [new THREE.Vector3(0.05, 1.36, 0.33), new THREE.Vector3(-0.03, 1.08, 0.31)] })
   mancini.position.set(-14, 0, 83.5); scene.add(mancini)
   { const nome = tela(300, 340, (x, w) => { x.fillStyle = '#f7ead0'; x.textAlign = 'center'; x.font = '46px "Russo One"'; x.fillText('MANCINI', w / 2, 60, 280); x.font = '230px "Russo One"'; x.fillText('23', w / 2, 266) }), m = new THREE.Mesh(new THREE.CylinderGeometry(0.212, 0.196, 0.42, 14, 1, true, Math.PI - 0.95, 1.9).scale(1.12, 1, 0.76), new THREE.MeshLambertMaterial({ map: nome, transparent: true, emissive: '#ffffff', emissiveMap: nome, emissiveIntensity: 0.2 })); m.position.y = 1.19; mancini.add(m) }
-  // la bandiera vera del derby del 6 aprile 2024, ritagliata dalla foto
+  // la bandiera vera, ritagliata dalla foto fornita dal gruppo
   const delTopo = bandiera(0, 1, 'topo.webp', 3.6, 4.7, 768 / 612, 0.36); stoffe['topo.webp'].alphaTest = 0.5; delTopo.position.copy(mancini.position).add(new THREE.Vector3(0, 1.22, 0.33)); delTopo.userData.y = 0.15; bandiere.push(delTopo)
   const coreo = creaCoreografie({ scene, cartella: base + 'img/', tempo, leggero })
   const grandi = bandiere.map(b => b.position.clone())

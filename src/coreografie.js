@@ -3,7 +3,7 @@
 // Nell'immagine la larghezza sono i 124 gradi della curva, l'altezza va dalla fila 1 alla 75.
 // Alfa piena = dentro la foto, alfa a meta' = lati fuori foto, riempiti con i colori presi dalla foto.
 // Foto: asroma.com (1983, 1991, 1994, 1999, 2000, 2024, 2025), Corriere dello Sport (2013, 2020), forza27.com (2015).
-// Bandiera di Mancini (public/img/topo.webp): open.online. Prima di pubblicare serve il permesso degli autori.
+// Bandiera di Mancini (public/img/topo.webp): foto fornita dal gruppo.
 import * as THREE from 'three'
 import * as P from './pianta.js'
 
