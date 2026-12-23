@@ -9,10 +9,11 @@ const fermo = matchMedia('(prefers-reduced-motion: reduce)')
 const leggero = matchMedia('(max-width: 760px), (pointer: coarse)').matches
 const { clamp, lerp, smoothstep } = THREE.MathUtils
 
-// Percorso: T va da 0 (bordo campo) a 5 (seduti al 61, girati verso il campo)
+// Percorso: T va da -3 (in fondo alla scalinata interna) a 5 (seduti al 61, girati verso il campo)
+// -3/-2 si sale verso la luce, -2/0 si esce, si scende in campo e ci si gira verso la curva,
 // 0-1 dal campo alla scala 19B, 1-2 file 1-38, 2-3 ballatoio, 3-4 file 41-61, 4-5 ci si gira
 const tappe = [
-  ['#ingresso', [[0, 0], [0.2, 0], [2, 1]], [-1, 0.5]],
+  ['#ingresso', [[0, -3], [0.15, -3], [1.35, -2], [1.7, -1.94], [2.9, -1.1], [3.7, -0.55], [4.3, -0.42], [5, 0], [5.9, 1]], [-1, 0.45]],
   ['#tappa-chi', [[0.5, 1.3], [1.6, 1.42]], [0.55, 1.6]],
   ['#tappa-coro', [[0.6, 1.68], [1.6, 1.78]], [0.6, 1.6]],
   ['#tappa-materiale', [[0.05, 2], [0.65, 3], [1.35, 3.3], [2.4, 3.42]], [1.4, 2.4]],
@@ -20,6 +21,7 @@ const tappe = [
 ].map(([id, nodi, vista]) => ({ el: $(id), quadro: $(id + ' .quadro'), nodi, vista }))
 
 let vh = 1, punti = [], T = 0, s = scrollY, stadio, attivo3d = false
+let inCampo = 0, versoCampo = false
 const giro = { x: 0, y: 0, vx: 0 }
 
 function misura() {
@@ -38,23 +40,54 @@ const OCCHI = 1.72, RAD = Math.PI / 180, r61 = P.raggio(61) + 0.36
 const G1 = P.NOI.scalaSotto, G2 = P.NOI.scalaSopra, RB = 81.8
 const morbido = x => x * x * (3 - 2 * x)
 
+// tappe della camera fuori dalla scala: [T, x, y, z, direzione, inclinazione]; direzione 0 = verso la Sud, PI = verso la Nord
+const N = P.TUNNEL, uscita = P.punto(N.g, 81.9, P.BALLATOIO.y + OCCHI)
+const volo = [
+  [-2, ...uscita, Math.PI + N.g * RAD, -0.02],
+  [-1.6, -2.5, 17.5, 82, Math.PI + 0.03, -0.12],
+  [-1.1, 0.5, 11.5, 23, Math.PI, -0.46],
+  [-0.55, 4, 3.6, -17.5, 0.06, 0.05],
+  [-0.42, 3.4, 3.7, -16.5, 0.05, 0.06],
+  [0, -4, 10, 50, 0, 0.096],
+]
+function lungoVolo(t, i) { // curva morbida fra le tappe
+  let k = 1; while (k < volo.length - 1 && t > volo[k][0]) k++
+  const a = volo[k - 1], b = volo[k], h = b[0] - a[0], x = clamp((t - a[0]) / h, 0, 1)
+  const pend = j => (j <= 0 || j >= volo.length - 1 ? 0 : (() => { const p = (volo[j][i] - volo[j - 1][i]) / (volo[j][0] - volo[j - 1][0]), q = (volo[j + 1][i] - volo[j][i]) / (volo[j + 1][0] - volo[j][0]); return p * q <= 0 ? 0 : (2 * p * q) / (p + q) })())
+  const x2 = x * x, x3 = x2 * x
+  return a[i] * (2 * x3 - 3 * x2 + 1) + b[i] * (3 * x2 - 2 * x3) + pend(k - 1) * h * (x3 - 2 * x2 + x) + pend(k) * h * (x3 - x2)
+}
+const guardaVerso = (f, alza) => mira.set(pos.x - Math.sin(f) * 10, pos.y + alza * 10, pos.z + Math.cos(f) * 10)
+const CAMPO = [0, 3, -16] // a centrocampo, con lo stemma davanti e la curva di fronte
+
 function camera(t) {
+  if (t < -2) {
+    const r = lerp(97.6, 81.9, t + 3), passo = Math.abs(Math.sin(((r - 82) * Math.PI) / 0.6)) * 0.05
+    pos.set(...P.punto(N.g, r, P.pavimentoTunnel(r) + OCCHI + passo))
+    guardaVerso(Math.PI + N.g * RAD, lerp(0.34, -0.02, morbido(clamp((97 - r) / 13.5, 0, 1)))); return 1
+  }
+  if (t < 0) {
+    pos.set(lungoVolo(t, 1), lungoVolo(t, 2), lungoVolo(t, 3))
+    guardaVerso(lungoVolo(t, 4), lungoVolo(t, 5)); return 1
+  }
   let g = G1, r = 51.5, gira = 0, alza = 0.42
   if (t < 1) {
-    const e = morbido(t), a = tmp.set(-4, 10, 50), b = P.punto(G1, 51.5, P.pavimento(51.5) + OCCHI)
-    pos.set(lerp(a.x, b[0], e), lerp(a.y, b[1], e) - Math.sin(e * Math.PI) * 1.2, lerp(a.z, b[2], e))
-    const m = P.punto(G1, 62, b[1] + 10.5 * 0.42)
-    mira.set(lerp(innerWidth < innerHeight ? -13 : -3, m[0], e), lerp(17.5, m[1], e), lerp(128, m[2], e)); return 1
+    const e = morbido(t), a = volo[5], b = P.punto(G1, 51.5, P.pavimento(51.5) + OCCHI)
+    pos.set(lerp(a[1], b[0], e), lerp(a[2], b[1], e) - Math.sin(e * Math.PI) * 1.2, lerp(a[3], b[2], e))
+    guardaVerso(lerp(a[4], G1 * RAD, e), lerp(a[5], alza, e)); return 1
   }
+  // arrivando sul ballatoio ci si volta subito lungo le vetrate, poi si torna verso la scala
+  const k = smoothstep(t, 1.84, 2.12) * (1 - smoothstep(t, 2.7, 3)); alza = lerp(0.42, 0.02, k); gira = k * 1.62
   if (t < 2) r = lerp(51.5, RB, t - 1)
-  else if (t < 3) { r = RB; g = lerp(G1, G2, morbido(t - 2)); const k = Math.sin((t - 2) * Math.PI); alza = lerp(0.42, 0.02, k); gira = k * 1.62 }
+  else if (t < 3) { r = RB; g = lerp(G1, G2, morbido(t - 2)) }
   else if (t < 4) { g = G2; r = lerp(RB, r61, t - 3); alza = 0.44 }
   else { const e = morbido(clamp(t - 4, 0, 1)); r = r61; g = G2 + (e * 0.98) / r61 / RAD; gira = e * Math.PI; alza = lerp(0.44, -0.3, e) }
   const passo = t < 3.98 && (t < 2 || t > 3) ? Math.abs(Math.sin((r - 50) * Math.PI / 0.7)) * 0.045 : 0
   pos.set(...P.punto(g, r, P.pavimento(r) + OCCHI + passo))
-  gira += giro.x; alza += giro.y + (1 - Math.cos(giro.x)) * 0.36 // voltandosi verso l'alto della curva si alza la testa
-  const c = Math.cos(gira), d = Math.sin(gira), a = g * RAD
-  mira.set(pos.x + (-Math.sin(a) * c - Math.cos(a) * d) * 10, pos.y + alza * 10, pos.z + (Math.cos(a) * c - Math.sin(a) * d) * 10)
+  const c = morbido(inCampo) // 0 seduti al 61, 1 a centrocampo
+  if (c > 0) pos.set(lerp(pos.x, CAMPO[0], c), lerp(pos.y, CAMPO[1], c) + Math.sin(c * Math.PI) * 5, lerp(pos.z, CAMPO[2], c))
+  // voltandosi verso l'alto della curva si alza la testa
+  guardaVerso(lerp(g * RAD + gira, 0, c) + giro.x, lerp(alza, 0.06, c) + giro.y + (1 - Math.cos(giro.x)) * 0.36 * (1 - c))
   return P.filaDa(r)
 }
 
@@ -86,6 +119,9 @@ function quadro(ora) {
   document.body.classList.toggle('gira', libero)
   if (!trascina) { giro.x += giro.vx * dt; giro.vx *= Math.exp(-dt * 3) }
   if (!libero) { const k = Math.exp(-dt * 6); giro.x = Math.atan2(Math.sin(giro.x), Math.cos(giro.x)) * k; giro.y *= k; giro.vx = 0 }
+  if (!libero) versoCampo = false
+  const meta = versoCampo ? 1 : 0
+  if (inCampo !== meta) { inCampo = clamp(inCampo + Math.sign(meta - inCampo) * dt / (libero ? 2.6 : 0.5), 0, 1); giro.x = Math.atan2(Math.sin(giro.x), Math.cos(giro.x)) * Math.exp(-dt * 4); giro.y *= Math.exp(-dt * 4); giro.vx = 0 }
   const fila = camera(T)
   stadio.camera.position.copy(pos); stadio.camera.lookAt(mira)
   if (numero.textContent !== String(fila)) numero.textContent = fila
@@ -101,11 +137,21 @@ function quadro(ora) {
     if (arrivo) finale = o
   }
   const cima = tappe[4].cima, sguardo = libero && s > cima + 1.55 * vh && finale < 0.25
-  guarda.style.opacity = sguardo ? 1 : 0
-  stadio.disegna(tempo, T < 1 ? 0.95 : T < 3.4 ? 0.55 : 1, finale > 0.3 ? 1 : T > 1.55 && T < 1.9 ? 0.9 : 0.4)
-  cartellino(T < 0.25, innerWidth, stadio.renderer.domElement.clientHeight)
+  guarda.classList.toggle('visibile', sguardo)
+  if (!sguardo && versoCampo) cambiaPosto(false)
+  stadio.disegna(tempo, T < -1.2 ? 0.25 : T < 1 ? 0.95 : T < 3.4 ? 0.55 : 1, finale > 0.3 ? 1 : T > 1.55 && T < 1.9 ? 0.9 : 0.4)
+  cartellino(T > -0.62 && T < 0.25, innerWidth, stadio.renderer.domElement.clientHeight)
   if (finale > 0.02) telo.disegna(tempo, finale)
 }
+
+// ---------- dal 61 al centro del campo e ritorno ----------
+const campo = $('#campo'), dove = $('#dove')
+function cambiaPosto(si) {
+  versoCampo = si
+  campo.textContent = si ? 'Torna al 61' : 'Vista dal campo'
+  dove.textContent = si ? 'Sei a centrocampo. Trascina per guardarti intorno.' : 'Sei al 61. Trascina per guardarti intorno.'
+}
+campo.addEventListener('click', () => cambiaPosto(!versoCampo))
 
 // ---------- sguardo libero ----------
 let trascina = null
@@ -138,7 +184,7 @@ for (const n of ['wheel', 'touchstart', 'keydown', 'mousedown']) addEventListene
 $('#sali').addEventListener('click', e => {
   if (!attivo3d) return
   e.preventDefault(); ferma()
-  const da = scrollY, a = tappe[4].cima + 2 * vh, inizio = performance.now(), durata = 15000
+  const da = scrollY, a = tappe[4].cima + 2 * vh, inizio = performance.now(), durata = 21000
   const vai = ora => {
     const x = clamp((ora - inizio) / durata, 0, 1), k = 0.08
     const e = x < k ? (x * x) / (2 * k * (1 - k)) : x > 1 - k ? 1 - ((1 - x) ** 2) / (2 * k * (1 - k)) : (x - k / 2) / (1 - k)

@@ -105,8 +105,11 @@ h2 { font: 400 clamp(1.7rem, 4.2vw, 3.5rem)/1.04 var(--titoli); letter-spacing: 
 /* Arrivo */
 .guarda {
   position: fixed; left: 50%; bottom: max(1.5rem, 4svh); translate: -50% 0; width: max-content; max-width: calc(100vw - 2rem);
-  padding: .7rem 1.2rem; background: var(--notte); font-weight: 700; text-align: center; opacity: 0; transition: opacity .3s; pointer-events: none;
+  display: flex; align-items: center; background: var(--notte); font-weight: 700; opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; pointer-events: none;
 }
+.guarda.visibile { opacity: 1; visibility: visible; }
+.guarda p { padding: .7rem 1.2rem; }
+.guarda .bottone { border: 0; cursor: pointer; pointer-events: auto; white-space: nowrap; align-self: stretch; }
 .quadro-arrivo { place-items: end center; padding-inline: 0; padding-bottom: clamp(1.5rem, 5svh, 3.5rem); background: linear-gradient(transparent 20%, rgb(29 11 17 / .88) 75%); }
 .arrivo { width: 100%; display: grid; justify-items: center; text-align: center; gap: .9rem; }
 #striscione { width: min(100vw, 84rem); max-width: none; aspect-ratio: 2000 / 330; pointer-events: none; }
@@ -119,6 +122,7 @@ h2 { font: 400 clamp(1.7rem, 4.2vw, 3.5rem)/1.04 var(--titoli); letter-spacing: 
   .contatore { font-size: 0; }
   .contatore b { font-size: 2.1rem; }
   .etichetta span { font-size: .85rem; }
+  .guarda { flex-direction: column; text-align: center; width: calc(100vw - 2rem); }
   .telo-chi { grid-template-columns: 1fr; }
   .chi-foto { height: 23svh; order: -1; }
   .chi-testo { gap: .7rem; line-height: 1.45; }

@@ -45,6 +45,7 @@ export function creaOlimpico(canvas, { leggero }) {
   const camera = new THREE.PerspectiveCamera(60, 1, 0.12, 600)
   scene.add(new THREE.HemisphereLight('#c9bfd0', '#4a2028', 1.25))
   const fari = new THREE.DirectionalLight('#fff3df', 2.1); fari.position.set(30, 70, -60); scene.add(fari)
+  const carica = (n, poi) => { const t = new THREE.TextureLoader().load(base + 'img/' + n, t => { poi?.(t); api.sporca() }); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t }
   const tempo = { value: 0 }, salto = { value: 0.3 }
 
   // ---------- gradinate ----------
@@ -57,37 +58,66 @@ export function creaOlimpico(canvas, { leggero }) {
       q.add(P.suAnello(b, r0, y0), P.suAnello(a, r0, y0), P.suAnello(a, r1, y1), P.suAnello(b, r1, y1))
     }
   }
+  const resto = (a, b) => a.zona !== 'sud' || b.zona !== 'sud' // l'anello senza la Curva Sud
+  const arco = (q, g0, g1, r0, y0, r1, y1) => {
+    const n = Math.max(1, Math.ceil((g1 - g0) / 1.4))
+    for (let i = 0; i < n; i++) {
+      const a = g0 + ((g1 - g0) * i) / n, b = g0 + ((g1 - g0) * (i + 1)) / n
+      q.add(P.punto(b, r0, y0), P.punto(a, r0, y0), P.punto(a, r1, y1), P.punto(b, r1, y1))
+    }
+  }
+  const BLOCCHI = P.VOMITORI.flatMap(([a, b]) => [[a, b], [-b, -a]]).sort((a, b) => a[0] - b[0])
+  const pieni = [] // tratti di curva fra un'uscita e l'altra
+  { let g = -P.ARCO; for (const [a, b] of BLOCCHI) { pieni.push([g, a]); g = b } pieni.push([g, P.ARCO]) }
+  const fuoriBlocchi = (r0, y0, r1, y1) => { for (const [a, b] of pieni) arco(cemento, a, b, r0, y0, r1, y1) }
   const file = []
   for (let f = 1; f <= 38; f++) file.push(f)
   for (let f = 41; f <= 75; f++) file.push(f)
   for (const f of file) {
     const r = P.raggio(f), y = P.quota(f), sotto = f < 40
     const alz = sotto ? P.ALZATA_SOTTO : P.ALZATA_SOPRA, pas = sotto ? P.PASSO_SOTTO : P.PASSO_SOPRA
-    if (f !== 1 && f !== 41) striscia(r, y - alz, r, y)
-    striscia(r, y, r + pas, y)
+    const taglia = f > 40 && f < 44 // qui sotto passano le uscite
+    if (f !== 1 && f !== 41) { if (taglia) { striscia(r, y - alz, r, y, cemento, resto); fuoriBlocchi(r, y - alz, r, y) } else striscia(r, y - alz, r, y) }
+    if (taglia) { striscia(r, y, r + pas, y, cemento, resto); fuoriBlocchi(r, y, r + pas, y) } else striscia(r, y, r + pas, y)
   }
-  striscia(53.6, 0, 53.6, 3); striscia(53.6, 3, 53.8, 3); striscia(53.8, 2, 54.4, 2)
+  // bordo campo: muretto basso, sopra ci va la vetrata. Davanti alla nostra scala c'e' il cancello con i gradini
+  for (const [r0, y0, r1, y1] of [[53.6, 0, 53.6, 2.15], [53.6, 2.15, 53.75, 2.15], [53.75, 2, 54.4, 2]]) {
+    striscia(r0, y0, r1, y1, cemento, resto)
+    arco(cemento, -P.ARCO, P.CANCELLO[0], r0, y0, r1, y1); arco(cemento, P.CANCELLO[1], P.ARCO, r0, y0, r1, y1)
+  }
+  arco(cemento, ...P.CANCELLO, 53.6, 2, 54.4, 2)
+  for (let i = 0; i < 10; i++) {
+    const r = 50.6 + i * 0.3, y = i * 0.2
+    arco(cemento, ...P.CANCELLO, r, y, r, y + 0.2); arco(cemento, ...P.CANCELLO, r, y + 0.2, r + 0.3, y + 0.2)
+    for (const g of P.CANCELLO) cemento.add(P.punto(g, r, 0), P.punto(g, r + 0.3, 0), P.punto(g, r + 0.3, y + 0.2), P.punto(g, r, y + 0.2))
+  }
   striscia(P.raggio(38) + 0.71, P.quota(38), P.raggio(38) + 0.71, 14.5)
   striscia(P.raggio(38) + 0.71, 14.5, 83, 14.5)
   // muretto sopra il ballatoio, interrotto dove passano le scale
   const varco = g => P.SCALE_SOPRA.some(s => Math.abs(Math.abs(g) - s) < 0.95)
-  for (let g = -P.ARCO; g < P.ARCO; g += 0.5) {
-    if (varco(g + 0.25)) { // gradini che salgono dal ballatoio alla fila 41
+  const tagli = BLOCCHI.flat(); for (let g = -P.ARCO; g <= P.ARCO; g += 0.5) tagli.push(g)
+  tagli.sort((a, b) => a - b)
+  const MURO = 16.5, ringhiere = [] // muretto basso in cemento, sopra il vetro
+  for (let i = 1; i < tagli.length; i++) {
+    const g = tagli[i - 1], h = tagli[i], m = (g + h) / 2; if (h - g < 0.001 || BLOCCHI.some(([a, b]) => m > a && m < b)) continue
+    if (varco(m)) { // gradini che salgono dal ballatoio alla fila 41
       for (let i = 0; i < 5; i++) {
         const r = 82.3 + i * 0.14, y = 14.5 + i * 0.34
-        cemento.add(P.punto(g + 0.5, r, y), P.punto(g, r, y), P.punto(g, r, y + 0.34), P.punto(g + 0.5, r, y + 0.34))
-        cemento.add(P.punto(g + 0.5, r, y + 0.34), P.punto(g, r, y + 0.34), P.punto(g, r + 0.14, y + 0.34), P.punto(g + 0.5, r + 0.14, y + 0.34))
+        arco(cemento, g, h, r, y, r, y + 0.34); arco(cemento, g, h, r, y + 0.34, r + 0.14, y + 0.34)
       }
-    } else for (const r of [82.85, 83]) cemento.add(P.punto(g + 0.5, r, 14.5), P.punto(g, r, 14.5), P.punto(g, r, 17.1), P.punto(g + 0.5, r, 17.1))
+    } else {
+      for (const r of [82.8, 83]) arco(cemento, g, h, r, 14.5, r, MURO)
+      arco(cemento, g, h, 82.8, MURO, 83, MURO)
+      const u = ringhiere[ringhiere.length - 1]; if (u && Math.abs(u[1] - g) < 0.001) u[1] = h; else ringhiere.push([g, h])
+    }
   }
-  striscia(82.9, 14.5, 82.9, 17.1, cemento, (a, b) => a.zona !== 'sud' || b.zona !== 'sud')
+  striscia(82.9, 14.5, 82.9, MURO, cemento, resto)
   striscia(106.8, 29.8, 106.8, 31.6)
   const grana = tela(256, 256, (x, w, h) => {
     x.fillStyle = '#8d8987'; x.fillRect(0, 0, w, h)
     for (let i = 0; i < 5200; i++) { const v = 105 + caso() * 70; x.fillStyle = `rgba(${v},${v - 3},${v - 5},.35)`; x.fillRect(caso() * w, caso() * h, 1 + caso() * 3, 1 + caso() * 2) }
     x.fillStyle = 'rgba(40,30,30,.28)'; x.fillRect(0, h - 26, w, 26)
   })
-  scene.add(new THREE.Mesh(cemento.geo(), new THREE.MeshLambertMaterial({ map: grana, side: THREE.DoubleSide })))
 
   // vomitori: blocchi in cemento con l'uscita buia
   const blocchi = new Quadri(), bui = new Quadri()
@@ -101,16 +131,106 @@ export function creaOlimpico(canvas, { leggero }) {
     }
     for (const g of [g0, g1]) q.add(P.punto(g, r0, y0), P.punto(g, r1, y0), P.punto(g, r1, y1), P.punto(g, r0, y1))
   }
-  for (const [a, b] of P.VOMITORI) for (const s of [1, -1]) {
-    const g0 = s > 0 ? a : -b, g1 = s > 0 ? b : -a
-    settore(blocchi, g0, g1, 82.8, 87.1, 14.5, 19.3)
-    settore(bui, g0 + 0.5, g0 + 1.7, 82.74, 82.8, 14.5, 16.7)
-    settore(bui, g1 - 1.7, g1 - 0.5, 82.74, 82.8, 14.5, 16.7)
+  const uscite = new Quadri(), SOL = P.SOLETTA, porteY = SOL - 0.42
+  for (const [g0, g1] of BLOCCHI) {
+    const porte = [[g0 + P.PORTE[0], g0 + P.PORTE[1]], [g1 - P.PORTE[1], g1 - P.PORTE[0]]]
+    for (const [a, b] of [[g0, porte[0][0]], [porte[0][1], porte[1][0]], [porte[1][1], g1]]) arco(cemento, a, b, 82.8, 14.5, 82.8, porteY)
+    // soletta: la trave davanti sporge, sopra si sta affacciati
+    arco(cemento, g0, g1, 82.7, porteY, 82.7, SOL); arco(cemento, g0, g1, 82.7, porteY, 82.8, porteY); arco(cemento, g0, g1, 82.7, SOL, 85.04, SOL)
+    for (const g of [g0, g1]) cemento.add(P.punto(g, 82.7, 14.5), P.punto(g, 85.04, 14.5), P.punto(g, 85.04, SOL), P.punto(g, 82.7, SOL))
+    ringhiere.push([g0, g1, 82.78, SOL])
+    for (const [a, b] of porte) {
+      const c = (a + b) / 2; uscite.add(...[[-1, 0], [1, 0], [1, 1], [-1, 1]].map(([u, v]) => P.punto(c - u * 0.36, 82.68, porteY + 0.07 + v * 0.28)))
+      if (Math.abs(c - P.TUNNEL.g) < 0.01) continue // da questa si entra davvero
+      for (const g of [a, b]) blocchi.add(P.punto(g, 82.8, 14.5), P.punto(g, 84.3, 14.5), P.punto(g, 84.3, porteY), P.punto(g, 82.8, porteY))
+      arco(blocchi, a, b, 82.8, porteY, 84.3, porteY); arco(blocchi, a, b, 82.8, 14.5, 84.3, 14.5); arco(bui, a, b, 84.3, 14.5, 84.3, porteY)
+    }
   }
   // area tabellone, senza posti
-  for (let f = 51; f <= 75; f += 5) settore(blocchi, -P.tabellone(f), P.tabellone(f), P.raggio(f), P.raggio(f + 5), P.quota(f) - 1, P.quota(f + 4) + 0.5)
+  for (let f = 51; f <= 75; f += 5) settore(cemento, -P.tabellone(f), P.tabellone(f), P.raggio(f), P.raggio(f + 5), P.quota(f) - 1, P.quota(f + 4) + 0.5)
+  scene.add(new THREE.Mesh(cemento.geo(), new THREE.MeshLambertMaterial({ map: grana, side: THREE.DoubleSide })))
+  const targa = tela(256, 100, (x, w, h) => { x.fillStyle = '#17301f'; x.fillRect(0, 0, w, h); x.fillStyle = '#eef6e6'; x.font = '62px "Russo One"'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('USCITA', w / 2, h / 2 + 4) })
+  scene.add(new THREE.Mesh(uscite.geo(), new THREE.MeshBasicMaterial({ map: targa, side: THREE.DoubleSide })))
   scene.add(new THREE.Mesh(blocchi.geo(), new THREE.MeshLambertMaterial({ color: '#4d484a', side: THREE.DoubleSide })))
   scene.add(new THREE.Mesh(bui.geo(), new THREE.MeshBasicMaterial({ color: '#0c0709', side: THREE.DoubleSide })))
+
+  // ---------- vetrate: lastre, montanti grigi e corrimano ----------
+  const vetri = new Quadri(), ferro = new Quadri(), montanti = []
+  const lastra = (a, b, y0, y1) => {
+    vetri.add([a[0], y0, a[2]], [b[0], y0, b[2]], [b[0], y1, b[2]], [a[0], y1, a[2]])
+    ferro.add([a[0], y1, a[2]], [b[0], y1, b[2]], [b[0], y1 + 0.06, b[2]], [a[0], y1 + 0.06, a[2]])
+    montanti.push([a, b, y0, y1])
+  }
+  const vetrata = (g0, g1, r, y0, y1, largo) => {
+    const n = Math.max(1, Math.round(((g1 - g0) * r) / 57.296 / largo))
+    for (let i = 0; i < n; i++) lastra(P.punto(g0 + ((g1 - g0) * i) / n, r, 0), P.punto(g0 + ((g1 - g0) * (i + 1)) / n, r, 0), y0, y1)
+    montanti.push([P.punto(g1, r, 0), P.punto(g0, r, 0), y0, y1])
+  }
+  for (const [g0, g1, r = 82.9, y = MURO] of ringhiere) vetrata(g0, g1, r, y, y + 1.15, 1.5)
+  for (const f of [51, 56]) vetrata(-P.tabellone(f), P.tabellone(f), P.raggio(f) + 0.1, P.quota(f + 4) + 0.5, P.quota(f + 4) + 1.6, 1.5)
+  vetrata(-P.ARCO, P.CANCELLO[0], 53.68, 2.15, 4.15, 2); vetrata(P.CANCELLO[1], P.ARCO, 53.68, 2.15, 4.15, 2)
+  for (let k = 1; k < giro.length; k++) if (resto(giro[k - 1], giro[k])) {
+    lastra(P.suAnello(giro[k - 1], 53.68, 0), P.suAnello(giro[k], 53.68, 0), 2.15, 4.15)
+    lastra(P.suAnello(giro[k - 1], 82.9, 0), P.suAnello(giro[k], 82.9, 0), MURO, MURO + 1.15)
+  }
+  const riflesso = tela(256, 256, (x, w, h) => {
+    x.fillStyle = 'rgba(176,214,208,.13)'; x.fillRect(0, 0, w, h)
+    for (const [a, l, o] of [[40, 46, 0.16], [104, 14, 0.12], [190, 28, 0.08]]) { x.fillStyle = `rgba(235,248,246,${o})`; x.beginPath(); x.moveTo(a, h); x.lineTo(a + l, h); x.lineTo(a + l + 70, 0); x.lineTo(a + 70, 0); x.fill() }
+    x.fillStyle = 'rgba(196,236,222,.5)'; x.fillRect(0, 0, w, 5); x.fillRect(0, 0, 3, h); x.fillRect(w - 3, 0, 3, h)
+  })
+  const vetro = new THREE.Mesh(vetri.geo(), new THREE.MeshBasicMaterial({ map: riflesso, transparent: true, depthWrite: false, side: THREE.DoubleSide })); vetro.renderOrder = -1; scene.add(vetro)
+  const acciaio = new THREE.MeshLambertMaterial({ color: '#b9bfc2', side: THREE.DoubleSide })
+  scene.add(new THREE.Mesh(ferro.geo(), acciaio))
+  const pali = new THREE.InstancedMesh(new THREE.BoxGeometry(0.07, 1, 0.13).translate(0, 0.5, 0), acciaio, montanti.length), palo = new THREE.Object3D()
+  montanti.forEach(([a, b, y0, y1], i) => { palo.position.set(a[0], y0 - 0.12, a[2]); palo.rotation.y = Math.atan2(-(b[2] - a[2]), b[0] - a[0]); palo.scale.y = y1 - y0 + 0.2; palo.updateMatrix(); pali.setMatrixAt(i, palo.matrix) })
+  pali.frustumCulled = false; scene.add(pali)
+  // cancello giallo spalancato davanti alla scala
+  const giallo = new THREE.MeshLambertMaterial({ color: '#e9b414' }), barre = []
+  for (const g of P.CANCELLO) {
+    const [x, , z] = P.punto(g, 53.68, 0); barre.push(new THREE.BoxGeometry(0.12, 2.5, 0.12).translate(x, 3.25, z))
+    for (let i = 0; i < 9; i++) { const [x, , z] = P.punto(g, 53.55 - i * 0.2, 0); barre.push(new THREE.BoxGeometry(0.04, 2, 0.04).translate(x, 3.1, z)) }
+    for (const y of [2.1, 4.1]) { const a = V(P.punto(g, 53.68, y)), b = V(P.punto(g, 51.9, y)); barre.push(new THREE.BoxGeometry(0.06, 0.06, 1.78).rotateY(Math.atan2(b.x - a.x, b.z - a.z)).translate((a.x + b.x) / 2, y, (a.z + b.z) / 2)) }
+  }
+  scene.add(new THREE.Mesh(mergeGeometries(barre), giallo))
+
+  // ---------- scalinata interna, dal piano terra alla luce ----------
+  const N = P.TUNNEL, dentro = new Quadri(), scuro = [], ombra = r => 0.3 + 0.9 * Math.exp(-(r - 82.8) / 4)
+  const pannello = (p, uv) => { dentro.add(...p.map(([g, r, y]) => P.punto(g, r, y)), uv); for (const [, r, , k = 1] of p) { const o = ombra(r) * k; scuro.push(o, o * 0.93, o * 0.86) } }
+  const sopraTesta = r => (r < 84.2 ? porteY + ((r - 82.8) / 1.4) * 0.12 : Math.max(P.pavimentoTunnel(99) + 2.75, porteY + 0.12 - ((r - 84.2) / 10.6) * 4.6))
+  const tacche = [82.8, 84.2, 85.2, 86.6, 88, 90, 92, 93.6, 94.8, 96.4, 98, N.fondo]
+  for (let i = 1; i < tacche.length; i++) {
+    const a = tacche[i - 1], b = tacche[i], u = a / 3, v = b / 3
+    for (const [g, k] of [[N.g0, 1], [N.g1, 0.85]]) pannello([[g, a, P.pavimentoTunnel(a) - 0.2, k], [g, b, P.pavimentoTunnel(b) - 0.2, k], [g, b, sopraTesta(b), k * 0.7], [g, a, sopraTesta(a), k * 0.7]], [u, 0.12, v, 0.12, v, 1, u, 1])
+    pannello([[N.g0, a, sopraTesta(a), 0.6], [N.g1, a, sopraTesta(a), 0.6], [N.g1, b, sopraTesta(b), 0.6], [N.g0, b, sopraTesta(b), 0.6]], [0, u, 1, u, 1, v, 0, v])
+  }
+  pannello([[N.g0, 82.8, 14.5], [N.g1, 82.8, 14.5], [N.g1, N.cima, 14.5], [N.g0, N.cima, 14.5]], [0, 0.2, 1, 0.2, 1, 1, 0, 1])
+  for (let i = 0; i < N.gradini; i++) {
+    const r = N.cima + i * N.pedata, y = 14.5 - i * N.alzata
+    pannello([[N.g0, r, y - N.alzata, 0.55], [N.g1, r, y - N.alzata, 0.55], [N.g1, r, y, 0.75], [N.g0, r, y, 0.75]], [0, 0.3, 1, 0.3, 1, 0.4, 0, 0.4])
+    pannello([[N.g0, r, y - N.alzata, 1.25], [N.g1, r, y - N.alzata, 1.25], [N.g1, r + N.pedata, y - N.alzata, 0.9], [N.g0, r + N.pedata, y - N.alzata, 0.9]], [0, 0.4, 1, 0.4, 1, 0.55, 0, 0.55])
+  }
+  { const y = P.pavimentoTunnel(99); pannello([[N.g0, 94.8, y], [N.g1, 94.8, y], [N.g1, N.fondo, y], [N.g0, N.fondo, y]], [0, 0.2, 1, 0.2, 1, 1, 0, 1]) }
+  const granaMuri = grana.clone(); granaMuri.wrapS = THREE.RepeatWrapping
+  const gallerie = dentro.geo(); gallerie.setAttribute('color', new THREE.Float32BufferAttribute(scuro, 3))
+  scene.add(new THREE.Mesh(gallerie, new THREE.MeshBasicMaterial({ map: granaMuri, vertexColors: true, side: THREE.DoubleSide })))
+  // fascia dipinta, scritte sui muri, corrimano e neon
+  const fascia = new Quadri(), coloriFascia = [], lungo = (g, r0, r1, su0, su1, colore, verso) => {
+    for (let r = r0, e; r < r1 - 0.01; r = e) {
+      e = Math.min(r + 0.6, r1, r < N.cima - 0.01 ? N.cima : r1); const h = r => 14.5 - Math.max(0, Math.min(r - N.cima, N.gradini * N.pedata)) * (N.alzata / N.pedata), q = g + verso * 0.012
+      fascia.add(P.punto(q, r, h(r) + su0), P.punto(q, e, h(e) + su0), P.punto(q, e, h(e) + su1), P.punto(q, r, h(r) + su1))
+      for (const x of [r, e, e, r]) { const c = new THREE.Color(colore).multiplyScalar(Math.min(1, ombra(x) * 1.5)); coloriFascia.push(c.r, c.g, c.b) }
+    }
+  }
+  for (const [g, v] of [[N.g0, 1], [N.g1, -1]]) { lungo(g, 83, 98, 0.98, 1.16, '#fab906', v); lungo(g, 83, 98, 0.1, 0.98, '#95172e', v); lungo(g, 84.6, 97, 1.0, 1.05, '#e8e2dc', v * 6) }
+  const gf = fascia.geo(); gf.setAttribute('color', new THREE.Float32BufferAttribute(coloriFascia, 3))
+  scene.add(new THREE.Mesh(gf, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })))
+  const neon = new Quadri(); for (const r of [88.4, 92.6]) { const h = 1.3, y = r => sopraTesta(r) - 0.06; neon.add(P.punto(N.g - 0.06, r, y(r)), P.punto(N.g + 0.06, r, y(r)), P.punto(N.g + 0.06, r + h, y(r + h)), P.punto(N.g - 0.06, r + h, y(r + h))) }
+  scene.add(new THREE.Mesh(neon.geo(), new THREE.MeshBasicMaterial({ color: '#ffe9c4', side: THREE.DoubleSide, toneMapped: false })))
+  const scritta = (g, r, y, w, h, verso, testo, px) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.75, map: tela(1024, Math.round((1024 * h) / w), (x, W, H) => { x.fillStyle = '#e9ddd0'; x.font = `${px}px "Russo One"`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(testo, W / 2, H / 2) }) }))
+    m.position.set(...P.punto(g + verso * 0.02, r, y)); m.rotation.y = -g / 57.296 - verso * Math.PI / 2; m.rotateZ(-verso * 0.515); scene.add(m)
+  }
+  scritta(N.g0, 90.3, 13.45, 3.4, 0.62, 1, 'CURVA SUD', 160); scritta(N.g1, 90.3, 13.45, 3.4, 0.62, -1, 'SETTORE 19', 150)
 
   // ---------- numeri di fila e bordi gialli sulle nostre due scale ----------
   const numeri = new Quadri(), bordi = new Quadri(), COL = 10, RIG = 8
@@ -136,7 +256,7 @@ export function creaOlimpico(canvas, { leggero }) {
   const M = 6, prato = tela(200 * M, 240 * M, (x, w, h) => {
     x.fillStyle = '#26402c'; x.fillRect(0, 0, w, h); x.translate(w / 2, h / 2); x.scale(M, M)
     const pista = r => { x.beginPath(); x.arc(0, 42.2, r, 0, Math.PI); x.arc(0, -42.2, r, Math.PI, 0); x.closePath() }
-    pista(48.5); x.fillStyle = '#2f5f9e'; x.fill()
+    pista(48.5); x.fillStyle = '#433f80'; x.fill() // viola come la pista di oggi
     x.strokeStyle = 'rgba(255,255,255,.7)'; x.lineWidth = 0.09
     for (let i = 0; i <= 9; i++) { pista(37 + i * 1.22); x.stroke() }
     pista(36.5); x.fillStyle = '#2f6b35'; x.fill()
@@ -150,6 +270,9 @@ export function creaOlimpico(canvas, { leggero }) {
   })
   const terra = new THREE.Mesh(new THREE.PlaneGeometry(200, 240), new THREE.MeshLambertMaterial({ map: prato }))
   terra.rotation.x = -Math.PI / 2; scene.add(terra)
+  // il telo tondo che si stende a centrocampo prima della partita, dritto per chi guarda dalla Sud
+  const teloCentro = new THREE.Mesh(new THREE.CircleGeometry(9.35, 72), new THREE.MeshLambertMaterial({ map: carica('centrocampo.webp') }))
+  teloCentro.rotation.x = -Math.PI / 2; teloCentro.position.y = 0.05; scene.add(teloCentro)
   const porta = mergeGeometries([[-3.66, 1.22, 0.12, 2.44], [3.66, 1.22, 0.12, 2.44], [0, 2.44, 7.44, 0.12]].map(([x, y, w, h]) => new THREE.BoxGeometry(w, h, 0.12).translate(x, y, 0)))
   for (const z of [52.5, -52.5]) { const m = new THREE.Mesh(porta, new THREE.MeshBasicMaterial({ color: '#f4f4ee' })); m.position.z = z; scene.add(m) }
 
@@ -183,7 +306,7 @@ export function creaOlimpico(canvas, { leggero }) {
   })
   for (const s of [1, -1]) {
     const g = new THREE.Group()
-    const retro = new THREE.Mesh(new THREE.BoxGeometry(24.6, 8, 0.8), new THREE.MeshLambertMaterial({ color: '#2b2528' })); retro.position.z = 0.45 * s
+    const retro = new THREE.Mesh(new THREE.BoxGeometry(24.6, 8, 0.8), new THREE.MeshLambertMaterial({ color: '#77727a' })); retro.position.z = 0.45 * s
     const lato = new THREE.Mesh(new THREE.PlaneGeometry(24, 7.5), new THREE.MeshBasicMaterial({ map: schermo, toneMapped: false })); if (s > 0) lato.rotation.y = Math.PI
     g.add(retro, lato); g.position.set(0, 28.6, s * (P.CENTRO + 95)); scene.add(g)
   }
@@ -258,10 +381,13 @@ export function creaOlimpico(canvas, { leggero }) {
   }
   const persona = ([g, f]) => ({ p: P.punto(g, P.raggio(f) + 0.33 + caso() * 0.12, P.quota(f)), a: Math.PI - g / 57.296 + (caso() - 0.5) * 0.7, s: 0.93 + caso() * 0.11, l: 0.95 + caso() * 0.25, b: `${f < 20 ? 0 : f < 40 ? 1 : f < 62 ? 2 : 3} ${Math.floor((g + 1) / 10)}` })
   const gente = vicini.map(persona)
+  // chi sale con noi nella scalinata interna, in controluce
+  const salgono = [[4.95, 85.9], [5.95, 87.1], [4.85, 88.9]].map(([g, r]) => ({ p: P.punto(g, r, P.pavimentoTunnel(Math.floor((r - N.cima) / N.pedata + 1) * N.pedata + N.cima - 0.001)), a: Math.PI - g / 57.296, s: 0.96 + caso() * 0.08, l: 1.05, b: 'dentro' }))
   // niente braccia alzate subito davanti ai nostri occhi
-  const davanti = ([g, f]) => f > 55 && f < 62 && Math.abs(g - postoNoi) * 1.55 < 2.4
+  const davanti = ([g, f]) => (f > 55 && f < 62 && Math.abs(g - postoNoi) * 1.55 < 2.4) || (f > 28 && f < 39 && Math.abs(g - N.g) < 4)
   const inPosa = [0, 1, 2].map(k => gente.filter((_, i) => (davanti(vicini[i]) ? 0 : [0, 1, 0, 2, 0][i % 5]) === k))
   inPosa.forEach((g, k) => { metti(corpi[k], g, GIACCHE); metti(teste[k], g, PELLE) })
+  salgono.forEach((e, i) => { const k = i % 3 === 1 ? 2 : 0; metti(corpi[k], [e], ['#15161c', '#7b1a2a', '#24262e']); metti(teste[k], [e], PELLE) }); metti(chioma, salgono, CAPELLI); metti(sciarpa, salgono, ['#95172e', '#d99a08'])
   metti(chioma, gente, CAPELLI)
   metti(sciarpa, gente.filter(() => caso() < 0.55), ['#7b1a2a', '#95172e', '#fab906', '#d99a08', '#fff6e6'])
   const laggiu = lontani.map(persona)
@@ -303,7 +429,6 @@ export function creaOlimpico(canvas, { leggero }) {
     }
     return m
   }
-  const carica = (n, poi) => { const t = new THREE.TextureLoader().load(base + 'img/' + n, t => { poi?.(t); api.sporca() }); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t }
   // lo striscione segue la curva della balaustra; un lato si legge dal campo, l'altro dai gradoni
   const appendi = (nome, g, r, y, h) => {
     const teli = [0, 1].map(() => new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 24, 1)))
@@ -319,7 +444,7 @@ export function creaOlimpico(canvas, { leggero }) {
   }
   for (const G of GRUPPI) {
     const alBlocco = P.VOMITORI.some(([a, b]) => Math.abs(G.lato) > a && Math.abs(G.lato) < b)
-    const [r, y] = G.livello === 'balaustra' ? [53.45, 1.7] : G.livello === 'muretto' ? [82.6, alBlocco ? 18.1 : 16.1] : [P.raggio(G.livello), P.quota(G.livello) + 3]
+    const [r, y] = G.livello === 'balaustra' ? [53.45, 3.45 - G.alto / 2] : G.livello === 'muretto' ? [82.6, (alBlocco ? P.SOLETTA + 1.3 : MURO + 1.2) - G.alto / 2] : [P.raggio(G.livello), P.quota(G.livello) + 3]
     appendi(`gruppi/${G.telo}.webp`, G.lato, r, y, G.alto)
   }
   const gNoi = P.NOI.scalaSopra + 3.6
@@ -388,12 +513,17 @@ export function creaOlimpico(canvas, { leggero }) {
     s.position.set(...P.punto(g, P.raggio(f) + 0.2, P.quota(f) + 2.3)); s.userData.f = caso() * 9; scene.add(s); torce.push(s)
   }
 
+  // la luce dello stadio in fondo alla scalinata: si spegne quando ci arrivi
+  const luce = new THREE.Sprite(new THREE.SpriteMaterial({ map: fiamma, color: '#ffc890', transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, fog: false }))
+  luce.position.set(...P.punto(N.g, 82.9, 15.9)); luce.scale.set(9, 7, 1); scene.add(luce)
   const api = {
     renderer, scene, camera, noi, sporco: true, sporca() { api.sporco = true },
     taglia(w, h) { renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w / h < 0.8 ? 72 : 60; camera.updateProjectionMatrix() },
     qualita(k) { renderer.setPixelRatio(Math.min(devicePixelRatio, leggero ? 1.5 : 1.75) * k) },
     disegna(t, fumo, foga) {
       tempo.value = t; salto.value = foga
+      const dl = camera.position.distanceTo(luce.position), dietro = Math.hypot(camera.position.x, camera.position.z - P.CENTRO) > 83
+      luce.visible = dietro && camera.position.y < 17; luce.material.opacity = 0.85 * THREE.MathUtils.smoothstep(dl, 1.5, 9)
       for (const b of bandiere) { const u = b.userData, q = t * u.v + u.f; b.rotation.set(Math.sin(q * 2) * 0.13, u.y + Math.sin(q - 0.7) * 0.5, Math.sin(q) * u.k) }
       for (const s of torce) s.scale.setScalar(4.2 + Math.sin(t * 17 + s.userData.f) * 0.5 + Math.sin(t * 29 + s.userData.f * 3) * 0.4)
       for (const s of sbuffi) {

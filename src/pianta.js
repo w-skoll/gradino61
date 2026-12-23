@@ -12,6 +12,15 @@ export const BALLATOIO = { r0: 81.2, r1: 83, y: 14.5 }
 export const SCALE_SOTTO = [0, 7, 21.1, 28.5, 35.3, 50]
 export const SCALE_SOPRA = [3.6, 10.75, 17.8, 25, 28.5, 32.1, 39.2, 46.2, 53]
 export const VOMITORI = [[4.1, 10.1], [18.4, 24.4], [32.7, 38.6], [46.8, 52.4]]
+// ogni blocco d'uscita ha due porte sul ballatoio, sotto una soletta all'altezza della fila 43
+export const PORTE = [0.4, 2.3], SOLETTA = 17.02
+export const CANCELLO = [6.05, 7.95] // varco nella vetrata a bordo campo, davanti alla nostra scala
+// scalinata interna: dal piano terra fino alla porta che da' sul ballatoio
+export const TUNNEL = { g0: 4.5, g1: 6.4, g: 5.45, cima: 85.2, gradini: 32, alzata: 0.17, pedata: 0.3, fondo: 99.5 }
+export function pavimentoTunnel(r) {
+  const T = TUNNEL, k = Math.min(Math.max((r - T.cima) / T.pedata, 0), T.gradini)
+  return BALLATOIO.y - k * T.alzata
+}
 export const NOI = { scalaSotto: 7, scalaSopra: 10.75, fila: 61 }
 
 const G = Math.PI / 180
@@ -21,7 +30,7 @@ export const punto = (gradi, r, y) => [-r * Math.sin(gradi * G), y, CENTRO + r *
 
 // altezza del piano di calpestio lungo una scala
 export function pavimento(r) {
-  const nodi = [[50, 0.4], [R1, Y1], [raggio(38), quota(38)], [BALLATOIO.r0, BALLATOIO.y], [82.3, BALLATOIO.y], [R41, Y41], [raggio(75), quota(75)]]
+  const nodi = [[50.4, 0], [53.6, Y1], [R1, Y1], [raggio(38), quota(38)], [BALLATOIO.r0, BALLATOIO.y], [82.3, BALLATOIO.y], [R41, Y41], [raggio(75), quota(75)]]
   if (r <= nodi[0][0]) return nodi[0][1]
   for (let i = 1; i < nodi.length; i++) {
     const [a, ya] = nodi[i - 1], [b, yb] = nodi[i]
@@ -46,7 +55,7 @@ export function libero(gradi, fila) {
   if (fila > 40) {
     if (a * m < 1.25 && fila <= 50) return false
     if (fila > 50 && a < tabellone(fila)) return false
-    if (fila < 47) for (const [x, y] of VOMITORI) if (a > x - 0.1 && a < y + 0.1) return false
+    if (fila < 43) for (const [x, y] of VOMITORI) if (a > x - 0.1 && a < y + 0.1) return false
   }
   return true
 }
