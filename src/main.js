@@ -166,7 +166,7 @@ const barra = $('#coreografie'), anni = COREOGRAFIE.map((c, i) => {
 function accendi(i) { anni.forEach((b, j) => b.setAttribute('aria-pressed', String(i === j))); $('#coreo-nome').textContent = COREOGRAFIE[i].nome; $('#coreo-partita').textContent = COREOGRAFIE[i].partita }
 
 // ---------- ciclo ----------
-const numero = $('#numero'), guarda = $('#guarda'), scorri = $('#scorri')
+const numero = $('#numero'), contatore = $('#contatore'), guarda = $('#guarda'), scorri = $('#scorri')
 let prima = 0, tempo = 0, lenti = 0, conta = 0, somma = 0, resa = 1, risparmio = false, basta = false, mediaPrima = 0
 function quadro(ora) {
   if (!attivo3d) return
@@ -194,6 +194,7 @@ function quadro(ora) {
   barra.classList.toggle('visibile', (T > -0.62 && T < -0.36) || inCampo > 0.85); barra.classList.toggle('alta', inCampo > 0)
   stadio.camera.position.copy(pos); stadio.camera.lookAt(mira)
   if (numero.textContent !== String(fila)) numero.textContent = fila
+  contatore.classList.toggle('arrivato', fila >= 61) // al 61 il numero diventa il logo
 
   for (const t of tappe) {
     if (!t.vista) continue
