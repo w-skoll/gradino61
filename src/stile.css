@@ -1,0 +1,144 @@
+@font-face { font-family: 'Russo One'; src: url('/font/russo-one.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Exo 2'; font-weight: 500; src: url('/font/exo2-500.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Exo 2'; font-weight: 700; src: url('/font/exo2-700.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Satisfy'; src: url('/font/satisfy.woff2') format('woff2'); font-display: swap; }
+
+:root {
+  --notte: #1d0b11;
+  --bordeaux: #7b2e35;   /* lana della sciarpa */
+  --rosso: #95172e;      /* rosso dei loghi */
+  --giallo: #fab906;
+  --panna: #fff6e6;
+  --legno: #b98a55;
+  --titoli: 'Russo One', Impact, sans-serif;
+  --testo: 'Exo 2', system-ui, sans-serif;
+  --mano: 'Satisfy', cursive;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--notte); color: var(--panna); font: 500 1.0625rem/1.55 var(--testo); overflow-x: hidden; }
+img, canvas { display: block; max-width: 100%; }
+img { height: auto; }
+a { color: inherit; }
+:focus-visible { outline: 3px solid var(--giallo); outline-offset: 4px; }
+
+.salta { position: fixed; z-index: 20; left: 1rem; top: -5rem; padding: .7rem 1rem; background: var(--giallo); color: var(--notte); }
+.salta:focus { top: 1rem; }
+
+/* ---------- Stadio ---------- */
+#stadio { position: fixed; inset: 0; width: 100%; height: 100lvh; opacity: 0; transition: opacity .9s; }
+#stadio.pronto { opacity: 1; }
+.gira { cursor: grab; touch-action: pan-y; }
+.gira.trascina { cursor: grabbing; user-select: none; }
+
+/* ---------- Testata ---------- */
+.testata {
+  position: fixed; z-index: 10; inset: 0 0 auto; padding: .8rem clamp(1rem, 3vw, 2.25rem) 2rem;
+  display: flex; justify-content: space-between; align-items: center; pointer-events: none;
+  background: linear-gradient(rgb(29 11 17 / .75), transparent);
+}
+.testata nav { display: flex; gap: clamp(1rem, 2.5vw, 2rem); }
+.testata a { padding: .6rem 0; font-weight: 700; text-decoration: none; pointer-events: auto; }
+.testata a:hover { text-decoration: underline; text-decoration-color: var(--giallo); text-decoration-thickness: 3px; text-underline-offset: .35em; }
+.contatore { font-family: var(--titoli); line-height: 1; display: flex; align-items: baseline; gap: .4rem; }
+.contatore b { font-weight: 400; font-size: 2.5rem; color: var(--giallo); }
+
+/* ---------- Cartellini dei gruppi ---------- */
+.etichette { position: fixed; inset: 0; height: 100lvh; overflow: hidden; pointer-events: none; }
+.etichette span {
+  position: absolute; left: 0; top: 0; padding: .28rem .6rem; white-space: nowrap; opacity: 0; transition: opacity .25s;
+  background: var(--panna); color: var(--rosso); font: 400 .9rem/1.2 var(--titoli); will-change: transform;
+}
+.etichette span::after { content: ''; position: absolute; left: 50%; top: 100%; width: 2px; height: var(--filo, 18px); background: var(--panna); }
+.etichette .noi { background: var(--giallo); font-size: 1.05rem; }
+.etichette .noi::after { background: var(--giallo); }
+
+/* ---------- Tappe ---------- */
+.tappa { position: relative; height: calc(var(--alta) * 1svh); }
+.ancora { position: absolute; }
+.quadro {
+  position: fixed; inset: 0; height: 100svh; display: grid; place-items: center;
+  padding: 4.75rem clamp(1rem, 4vw, 3rem) 1.5rem;
+  will-change: transform, opacity; opacity: 0; pointer-events: none;
+}
+.quadro.attivo > * { pointer-events: auto; }
+.quadro-ingresso { opacity: 1; }
+
+.bottone {
+  display: inline-block; padding: .85rem 1.5rem; background: var(--giallo); color: var(--notte);
+  font-family: var(--titoli); font-size: 1.05rem; line-height: 1.2; text-decoration: none; transition: background .15s;
+}
+.bottone:hover { background: var(--panna); }
+.bottone:active { transform: translateY(2px); }
+
+.quadro-ingresso { place-items: end start; padding-bottom: clamp(1.75rem, 6svh, 4rem); background: linear-gradient(transparent 35%, rgb(29 11 17 / .85)); }
+.ingresso { display: grid; justify-items: start; gap: 1.1rem; }
+.ingresso h1 img { width: min(43rem, 88vw, 80svh); }
+.ingresso p { font-size: clamp(1.05rem, 1.6vw, 1.3rem); font-weight: 700; line-height: 1.4; }
+
+/* Stendardo a due aste: il telo è teso fra due pali di legno */
+.telo { position: relative; width: min(66rem, 100% - 1.5rem); background: var(--bordeaux); box-shadow: 0 2rem 4rem rgb(20 3 7 / .55); }
+.telo::before, .telo::after {
+  content: ''; position: absolute; top: -1.4rem; width: .7rem; height: 130svh; border-radius: .35rem .35rem 0 0;
+  background: linear-gradient(90deg, #7a5430, var(--legno) 45%, #6b4726);
+}
+.telo::before { left: -.7rem; }
+.telo::after { right: -.7rem; }
+h2 { font: 400 clamp(1.7rem, 4.2vw, 3.5rem)/1.04 var(--titoli); letter-spacing: -.02em; text-wrap: balance; }
+
+.telo-chi { display: grid; grid-template-columns: 1.1fr 1fr; }
+.chi-testo { padding: clamp(1.25rem, 3.4vw, 3rem); display: grid; gap: 1rem; align-content: center; }
+.chi-testo h2 { margin-bottom: .4rem; }
+.chi-testo p { max-width: 34rem; }
+.chi-foto { width: 100%; height: 100%; object-fit: cover; object-position: 30% 50%; }
+
+.telo-coro { background: var(--giallo); color: var(--rosso); width: min(56rem, 100% - 1.5rem); padding: clamp(1.75rem, 5svh, 4rem) 1rem; }
+.coro { text-align: center; display: grid; gap: .1em; font: 400 clamp(1.45rem, min(4.6vw, 7svh), 3.6rem)/1.25 var(--mano); }
+.coro strong { font: 400 clamp(2.8rem, min(10.5vw, 17svh), 8.2rem)/1 var(--titoli); letter-spacing: -.03em; margin-top: .12em; }
+
+.telo-materiale { padding: clamp(1.1rem, 2.6vw, 2.25rem); display: grid; gap: clamp(.9rem, 2.4svh, 1.6rem); }
+.pezzi { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(.75rem, 1.8vw, 1.5rem); }
+.pezzi li { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: .7rem .5rem; }
+.pezzi img { grid-column: 1 / -1; width: 100%; height: min(20rem, 40svh); object-fit: cover; }
+.pezzi h3, .pezzi p { font: 400 1.25rem/1.1 var(--titoli); }
+.pezzi p { color: var(--giallo); white-space: nowrap; }
+.ordina { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+
+/* Arrivo */
+.guarda {
+  position: fixed; left: 50%; bottom: max(1.5rem, 4svh); translate: -50% 0; width: max-content; max-width: calc(100vw - 2rem);
+  padding: .7rem 1.2rem; background: var(--notte); font-weight: 700; text-align: center; opacity: 0; transition: opacity .3s; pointer-events: none;
+}
+.quadro-arrivo { place-items: end center; padding-inline: 0; padding-bottom: clamp(1.5rem, 5svh, 3.5rem); background: linear-gradient(transparent 20%, rgb(29 11 17 / .88) 75%); }
+.arrivo { width: 100%; display: grid; justify-items: center; text-align: center; gap: .9rem; }
+#striscione { width: min(100vw, 84rem); max-width: none; aspect-ratio: 2000 / 330; pointer-events: none; }
+.arrivo p { font-size: 1.1rem; font-weight: 700; padding-inline: 1rem; }
+
+@media (max-width: 760px) {
+  body { font-size: 1rem; }
+  .testata a { font-size: .95rem; }
+  .testata nav { gap: .9rem; }
+  .contatore { font-size: 0; }
+  .contatore b { font-size: 2.1rem; }
+  .etichette span { font-size: .72rem; padding: .2rem .4rem; }
+  .etichette .noi { font-size: .85rem; }
+  .telo-chi { grid-template-columns: 1fr; }
+  .chi-foto { height: 23svh; order: -1; }
+  .chi-testo { gap: .7rem; line-height: 1.45; }
+  .pezzi { grid-template-columns: 1fr; gap: .6rem; }
+  .pezzi li { grid-template-columns: min(28vw, 15svh) 1fr auto; align-items: center; gap: .9rem; }
+  .pezzi img { grid-column: auto; height: auto; aspect-ratio: 1; }
+  .ordina { flex-direction: column; align-items: stretch; text-align: center; gap: .7rem; }
+  #striscione { width: min(80vw, 24rem); aspect-ratio: 1000 / 820; }
+}
+
+/* ---------- Versione ferma: movimento ridotto, schermi bassi, testo ingrandito, niente 3D ---------- */
+html:not(.sale) .tappa { height: auto; }
+html:not(.sale) .quadro { position: relative; height: auto; opacity: 1 !important; transform: none !important; padding-block: 5rem; }
+html:not(.sale) .quadro > * { pointer-events: auto; }
+html:not(.sale) .quadro-ingresso { min-height: 100svh; }
+html:not(.sale) .ancora { top: 0 !important; }
+html:not(.sale) :is(.contatore, .guarda, .etichette) { display: none; }
+html:not(.sale) .telo::before, html:not(.sale) .telo::after { height: calc(100% + 4rem); }
+html:not(.sale) .testata { position: absolute; }
+html:not(.sale) .testata nav { margin-left: auto; }

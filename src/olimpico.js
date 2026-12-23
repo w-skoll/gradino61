@@ -1,0 +1,389 @@
+import * as THREE from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import * as P from './pianta.js'
+import { GRUPPI } from './gruppi.js'
+
+const base = import.meta.env.BASE_URL
+let seme = 61
+const caso = () => ((seme = (seme * 16807) % 2147483647) / 2147483647)
+const scegli = a => a[Math.floor(caso() * a.length)]
+const V = p => new THREE.Vector3(...p)
+
+const GIACCHE = ['#15161c', '#1b1d26', '#24262e', '#101014', '#2c2f3a', '#7b1a2a', '#8c1f30', '#6a1624', '#d99a08', '#fab906', '#5a5d66', '#d8d2c6']
+const PELLE = ['#c99477', '#b98062', '#d6a489', '#9c6a4e']
+const CAPELLI = ['#17110e', '#241914', '#3a2a1f', '#111', '#7b1a2a', '#55504c']
+
+function tela(w, h, disegna) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h
+  disegna(c.getContext('2d'), w, h)
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8
+  return t
+}
+
+class Quadri { // accumula quadrilateri in un'unica geometria
+  constructor() { this.p = []; this.u = []; this.i = [] }
+  add(a, b, c, d, uv = [0, 0, 1, 0, 1, 1, 0, 1]) {
+    const n = this.p.length / 3
+    this.p.push(...a, ...b, ...c, ...d); this.u.push(...uv); this.i.push(n, n + 1, n + 2, n, n + 2, n + 3)
+  }
+  geo() {
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3))
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2))
+    g.setIndex(this.i); g.computeVertexNormals(); return g
+  }
+}
+
+export function creaOlimpico(canvas, { leggero }) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
+  renderer.setPixelRatio(Math.min(devicePixelRatio, leggero ? 1.5 : 1.75))
+  renderer.toneMapping = THREE.ACESFilmicToneMapping
+  renderer.toneMappingExposure = 1.15
+  const scene = new THREE.Scene()
+  scene.background = new THREE.Color('#170b14')
+  scene.fog = new THREE.FogExp2('#3b1a22', 0.0042)
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.12, 600)
+  scene.add(new THREE.HemisphereLight('#c9bfd0', '#4a2028', 1.25))
+  const fari = new THREE.DirectionalLight('#fff3df', 2.1); fari.position.set(30, 70, -60); scene.add(fari)
+  const tempo = { value: 0 }, salto = { value: 0.3 }
+
+  // ---------- gradinate ----------
+  const giro = P.anello(leggero ? 62 : 93, 30)
+  const cemento = new Quadri()
+  const striscia = (r0, y0, r1, y1, q = cemento, filtro) => {
+    for (let k = 1; k < giro.length; k++) {
+      const a = giro[k - 1], b = giro[k]
+      if (filtro && !filtro(a, b)) continue
+      q.add(P.suAnello(b, r0, y0), P.suAnello(a, r0, y0), P.suAnello(a, r1, y1), P.suAnello(b, r1, y1))
+    }
+  }
+  const file = []
+  for (let f = 1; f <= 38; f++) file.push(f)
+  for (let f = 41; f <= 75; f++) file.push(f)
+  for (const f of file) {
+    const r = P.raggio(f), y = P.quota(f), sotto = f < 40
+    const alz = sotto ? P.ALZATA_SOTTO : P.ALZATA_SOPRA, pas = sotto ? P.PASSO_SOTTO : P.PASSO_SOPRA
+    if (f !== 1 && f !== 41) striscia(r, y - alz, r, y)
+    striscia(r, y, r + pas, y)
+  }
+  striscia(53.6, 0, 53.6, 3); striscia(53.6, 3, 53.8, 3); striscia(53.8, 2, 54.4, 2)
+  striscia(P.raggio(38) + 0.71, P.quota(38), P.raggio(38) + 0.71, 14.5)
+  striscia(P.raggio(38) + 0.71, 14.5, 83, 14.5)
+  // muretto sopra il ballatoio, interrotto dove passano le scale
+  const varco = g => P.SCALE_SOPRA.some(s => Math.abs(Math.abs(g) - s) < 0.95)
+  for (let g = -P.ARCO; g < P.ARCO; g += 0.5) {
+    if (varco(g + 0.25)) { // gradini che salgono dal ballatoio alla fila 41
+      for (let i = 0; i < 5; i++) {
+        const r = 82.3 + i * 0.14, y = 14.5 + i * 0.34
+        cemento.add(P.punto(g + 0.5, r, y), P.punto(g, r, y), P.punto(g, r, y + 0.34), P.punto(g + 0.5, r, y + 0.34))
+        cemento.add(P.punto(g + 0.5, r, y + 0.34), P.punto(g, r, y + 0.34), P.punto(g, r + 0.14, y + 0.34), P.punto(g + 0.5, r + 0.14, y + 0.34))
+      }
+    } else for (const r of [82.85, 83]) cemento.add(P.punto(g + 0.5, r, 14.5), P.punto(g, r, 14.5), P.punto(g, r, 17.1), P.punto(g + 0.5, r, 17.1))
+  }
+  striscia(82.9, 14.5, 82.9, 17.1, cemento, (a, b) => a.zona !== 'sud' || b.zona !== 'sud')
+  striscia(106.8, 29.8, 106.8, 31.6)
+  const grana = tela(256, 256, (x, w, h) => {
+    x.fillStyle = '#8d8987'; x.fillRect(0, 0, w, h)
+    for (let i = 0; i < 5200; i++) { const v = 105 + caso() * 70; x.fillStyle = `rgba(${v},${v - 3},${v - 5},.35)`; x.fillRect(caso() * w, caso() * h, 1 + caso() * 3, 1 + caso() * 2) }
+    x.fillStyle = 'rgba(40,30,30,.28)'; x.fillRect(0, h - 26, w, 26)
+  })
+  scene.add(new THREE.Mesh(cemento.geo(), new THREE.MeshLambertMaterial({ map: grana, side: THREE.DoubleSide })))
+
+  // vomitori: blocchi in cemento con l'uscita buia
+  const blocchi = new Quadri(), bui = new Quadri()
+  const settore = (q, g0, g1, r0, r1, y0, y1) => {
+    const n = Math.max(1, Math.ceil((g1 - g0) / 2))
+    for (let i = 0; i < n; i++) {
+      const a = g0 + ((g1 - g0) * i) / n, b = g0 + ((g1 - g0) * (i + 1)) / n
+      q.add(P.punto(b, r0, y0), P.punto(a, r0, y0), P.punto(a, r0, y1), P.punto(b, r0, y1))
+      q.add(P.punto(b, r0, y1), P.punto(a, r0, y1), P.punto(a, r1, y1), P.punto(b, r1, y1))
+      q.add(P.punto(a, r1, y0), P.punto(b, r1, y0), P.punto(b, r1, y1), P.punto(a, r1, y1))
+    }
+    for (const g of [g0, g1]) q.add(P.punto(g, r0, y0), P.punto(g, r1, y0), P.punto(g, r1, y1), P.punto(g, r0, y1))
+  }
+  for (const [a, b] of P.VOMITORI) for (const s of [1, -1]) {
+    const g0 = s > 0 ? a : -b, g1 = s > 0 ? b : -a
+    settore(blocchi, g0, g1, 82.8, 87.1, 14.5, 19.3)
+    settore(bui, g0 + 0.5, g0 + 1.7, 82.74, 82.8, 14.5, 16.7)
+    settore(bui, g1 - 1.7, g1 - 0.5, 82.74, 82.8, 14.5, 16.7)
+  }
+  // area tabellone, senza posti
+  for (let f = 51; f <= 75; f += 5) settore(blocchi, -P.tabellone(f), P.tabellone(f), P.raggio(f), P.raggio(f + 5), P.quota(f) - 1, P.quota(f + 4) + 0.5)
+  scene.add(new THREE.Mesh(blocchi.geo(), new THREE.MeshLambertMaterial({ color: '#4d484a', side: THREE.DoubleSide })))
+  scene.add(new THREE.Mesh(bui.geo(), new THREE.MeshBasicMaterial({ color: '#0c0709', side: THREE.DoubleSide })))
+
+  // ---------- numeri di fila e bordi gialli sulle nostre due scale ----------
+  const numeri = new Quadri(), bordi = new Quadri(), COL = 10, RIG = 8
+  const scritte = tela(1280, 512, x => {
+    x.textAlign = 'center'; x.textBaseline = 'middle'
+    for (let f = 1; f <= 75; f++) {
+      const cx = (f % COL) * 128 + 64, cy = Math.floor(f / COL) * 64 + 33
+      if (f === 61) { x.fillStyle = '#95172e'; x.fillRect(cx - 62, cy - 32, 124, 62) }
+      x.fillStyle = '#fab906'; x.font = '54px "Russo One"'; x.fillText(f, cx, cy + 2)
+    }
+  })
+  for (const f of file) {
+    const g = f < 40 ? P.NOI.scalaSotto : P.NOI.scalaSopra, r = P.raggio(f), y = P.quota(f), m = (180 / Math.PI) / r
+    const nostro = f === 61, w = (nostro ? 0.42 : 0.3) * m, h = nostro ? 0.4 : 0.3, u = (f % COL) / COL, v = 1 - (Math.floor(f / COL) + 1) / RIG
+    numeri.add(P.punto(g - w, r - 0.012, y - h), P.punto(g + w, r - 0.012, y - h), P.punto(g + w, r - 0.012, y), P.punto(g - w, r - 0.012, y), [u, v, u + 1 / COL, v, u + 1 / COL, v + 1 / RIG, u, v + 1 / RIG])
+    const l = 0.6 * m
+    bordi.add(P.punto(g - l, r - 0.005, y + 0.006), P.punto(g + l, r - 0.005, y + 0.006), P.punto(g + l, r + 0.06, y + 0.006), P.punto(g - l, r + 0.06, y + 0.006))
+  }
+  scene.add(new THREE.Mesh(numeri.geo(), new THREE.MeshBasicMaterial({ map: scritte, transparent: true, side: THREE.DoubleSide })))
+  scene.add(new THREE.Mesh(bordi.geo(), new THREE.MeshLambertMaterial({ color: '#d9a313', side: THREE.DoubleSide })))
+
+  // ---------- campo e pista ----------
+  const M = 6, prato = tela(200 * M, 240 * M, (x, w, h) => {
+    x.fillStyle = '#26402c'; x.fillRect(0, 0, w, h); x.translate(w / 2, h / 2); x.scale(M, M)
+    const pista = r => { x.beginPath(); x.arc(0, 42.2, r, 0, Math.PI); x.arc(0, -42.2, r, Math.PI, 0); x.closePath() }
+    pista(48.5); x.fillStyle = '#2f5f9e'; x.fill()
+    x.strokeStyle = 'rgba(255,255,255,.7)'; x.lineWidth = 0.09
+    for (let i = 0; i <= 9; i++) { pista(37 + i * 1.22); x.stroke() }
+    pista(36.5); x.fillStyle = '#2f6b35'; x.fill()
+    for (let i = 0; i < 18; i++) { x.fillStyle = i % 2 ? '#3f8a3f' : '#367a38'; x.fillRect(-34, -52.5 + i * 5.834, 68, 5.9) }
+    x.strokeStyle = '#f4f4ee'; x.lineWidth = 0.22; x.strokeRect(-34, -52.5, 68, 105)
+    x.beginPath(); x.moveTo(-34, 0); x.lineTo(34, 0); x.stroke(); x.beginPath(); x.arc(0, 0, 9.15, 0, 7); x.stroke()
+    for (const s of [1, -1]) {
+      x.strokeRect(-20.16, s > 0 ? 36 : -52.5, 40.32, 16.5); x.strokeRect(-9.16, s > 0 ? 47 : -52.5, 18.32, 5.5)
+      x.beginPath(); x.arc(0, s * 41.5, 9.15, s > 0 ? -2.5 : 0.64, s > 0 ? -0.64 : 2.5); x.stroke()
+    }
+  })
+  const terra = new THREE.Mesh(new THREE.PlaneGeometry(200, 240), new THREE.MeshLambertMaterial({ map: prato }))
+  terra.rotation.x = -Math.PI / 2; scene.add(terra)
+  const porta = mergeGeometries([[-3.66, 1.22, 0.12, 2.44], [3.66, 1.22, 0.12, 2.44], [0, 2.44, 7.44, 0.12]].map(([x, y, w, h]) => new THREE.BoxGeometry(w, h, 0.12).translate(x, y, 0)))
+  for (const z of [52.5, -52.5]) { const m = new THREE.Mesh(porta, new THREE.MeshBasicMaterial({ color: '#f4f4ee' })); m.position.z = z; scene.add(m) }
+
+  // ---------- copertura ----------
+  const tetto = new Quadri(), traliccio = new Quadri()
+  for (let k = 1; k < giro.length; k++) {
+    const a = giro[k - 1], b = giro[k]
+    tetto.add(P.suAnello(a, 110, 33.2), P.suAnello(b, 110, 33.2), P.suAnello(b, 65, 36.5), P.suAnello(a, 65, 36.5))
+    traliccio.add(P.suAnello(a, 110, 31.4), P.suAnello(b, 110, 31.4), P.suAnello(b, 110, 37), P.suAnello(a, 110, 37))
+  }
+  const membrana = tela(64, 256, (x, w, h) => {
+    const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#d8ccc4'); g.addColorStop(1, '#7a6b6c')
+    x.fillStyle = g; x.fillRect(0, 0, w, h); x.fillStyle = 'rgba(50,34,40,.75)'; x.fillRect(0, 0, 3, h); x.fillStyle = 'rgba(50,34,40,.3)'; x.fillRect(32, 0, 2, h)
+    for (const y of [2, 90, 170]) x.fillRect(0, y, w, 3)
+  })
+  scene.add(new THREE.Mesh(tetto.geo(), new THREE.MeshBasicMaterial({ map: membrana, color: '#a3969a', side: THREE.DoubleSide })))
+  const reticolo = tela(128, 128, (x, w, h) => { x.strokeStyle = '#d9d2cf'; x.lineWidth = 7; x.strokeRect(-4, 4, w + 8, h - 8); x.beginPath(); x.moveTo(0, h); x.lineTo(w / 2, 0); x.lineTo(w, h); x.stroke() })
+  scene.add(new THREE.Mesh(traliccio.geo(), new THREE.MeshBasicMaterial({ map: reticolo, color: '#94888b', alphaTest: 0.4, side: THREE.DoubleSide })))
+  const alone = tela(128, 128, (x, w) => { const g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, '#fff'); g.addColorStop(0.18, 'rgba(255,248,230,.85)'); g.addColorStop(0.45, 'rgba(255,225,180,.16)'); g.addColorStop(1, 'rgba(255,220,170,0)'); x.fillStyle = g; x.fillRect(0, 0, w, w) })
+  const luci = []
+  giro.forEach((c, i) => { if (c.t !== undefined ? i % 2 === 0 : c.g !== undefined && Math.abs(c.g) > 34 && i % 3 === 0) luci.push(...P.suAnello(c, 65.5, 35.6)) })
+  const gl = new THREE.BufferGeometry(); gl.setAttribute('position', new THREE.Float32BufferAttribute(luci, 3))
+  scene.add(new THREE.Points(gl, new THREE.PointsMaterial({ map: alone, size: 9, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })))
+
+  // ---------- tabelloni ----------
+  const schermo = tela(1024, 320, (x, w, h) => {
+    x.fillStyle = '#0d0508'; x.fillRect(0, 0, w, h); x.textAlign = 'center'; x.textBaseline = 'middle'
+    x.fillStyle = '#fff6e6'; x.font = '74px Satisfy'; x.fillText('Se tu ci sarai...', w / 2, 78)
+    x.fillStyle = '#fab906'; x.font = '150px "Russo One"'; x.fillText('IO CI SARÒ!', w / 2, 208)
+    x.fillStyle = 'rgba(0,0,0,.28)'; for (let y = 0; y < h; y += 4) x.fillRect(0, y, w, 1)
+  })
+  for (const s of [1, -1]) {
+    const g = new THREE.Group()
+    const retro = new THREE.Mesh(new THREE.BoxGeometry(24.6, 8, 0.8), new THREE.MeshLambertMaterial({ color: '#2b2528' })); retro.position.z = 0.45 * s
+    const lato = new THREE.Mesh(new THREE.PlaneGeometry(24, 7.5), new THREE.MeshBasicMaterial({ map: schermo, toneMapped: false })); if (s > 0) lato.rotation.y = Math.PI
+    g.add(retro, lato); g.position.set(0, 28.6, s * (P.CENTRO + 95)); scene.add(g)
+  }
+
+  // ---------- la gente ----------
+  const conSalto = m => {
+    m.onBeforeCompile = sh => {
+      sh.uniforms.uT = tempo; sh.uniforms.uS = salto
+      sh.vertexShader = 'uniform float uT;uniform float uS;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+        float fase = fract(sin(dot(instanceMatrix[3].xz, vec2(12.98,78.23)))*43758.5);
+        transformed.y += abs(sin(uT*3.4 + fase*.9)) * .17 * uS * step(.25, fase);
+        transformed.x += sin(uT*1.3 + fase*6.3) * .03 * smoothstep(.5,1.7,position.y);
+        #endif`)
+      // chi e' vicino resta in controluce: scuro, con il bordo acceso dai fumogeni
+      sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
+        float dc = length(vViewPosition);
+        float ombra = 1. - smoothstep(4., 24., dc);
+        float bordo = pow(1. - abs(dot(normalize(normal), normalize(vViewPosition))), 5.);
+        outgoingLight *= mix(1., .1, ombra);
+        outgoingLight += mix(vec3(.95,.24,.08), vec3(1.,.6,.2), clamp(normal.y,0.,1.)) * bordo * ombra * smoothstep(.8, 6., dc) * (.35 + .65*clamp(normal.y+.35,0.,1.));
+        #include <opaque_fragment>`)
+    }
+    return m
+  }
+  const pezzo = (g, f) => { const n = g.index ? g.toNonIndexed() : g; f(n); return n }
+  const cil = (a, b, h, s, f, k = 1) => pezzo(new THREE.CylinderGeometry(a, b, h, s, k), f)
+  const lati = leggero ? 6 : 9
+  // busto tornito, schiacciato come un giubbotto; gambe e braccia separate
+  const busto = pezzo(new THREE.LatheGeometry([[0.01, 0.74], [0.17, 0.75], [0.185, 0.86], [0.17, 1.02], [0.2, 1.22], [0.215, 1.33], [0.17, 1.41], [0.075, 1.46], [0.06, 1.52]].map(p => new THREE.Vector2(...p)), lati), g => g.scale(1.08, 1, 0.68))
+  const gamba = x => cil(0.085, 0.062, 0.78, 5, g => g.rotateZ(x * 0.05).translate(x * 0.095, 0.39, 0))
+  const arto = (x0, y0, z0, x1, y1, z1, r0, r1) => {
+    const a = new THREE.Vector3(x0, y0, z0), b = new THREE.Vector3(x1, y1, z1), d = b.clone().sub(a), g = new THREE.CylinderGeometry(r1, r0, d.length(), 5, 1).toNonIndexed()
+    return g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)
+  }
+  const arti = {
+    giu: x => [arto(x * 0.215, 1.34, 0, x * 0.29, 1.07, 0.02, 0.062, 0.052), arto(x * 0.29, 1.08, 0.02, x * 0.2, 0.9, 0.2, 0.052, 0.042)],
+    su: x => [arto(x * 0.2, 1.33, 0, x * 0.36, 1.54, 0.08, 0.062, 0.052), arto(x * 0.36, 1.52, 0.08, x * 0.29, 1.82, 0.12, 0.052, 0.042)],
+    pugno: x => [arto(x * 0.2, 1.33, 0, x * 0.3, 1.6, 0.05, 0.062, 0.052), arto(x * 0.3, 1.58, 0.05, x * 0.27, 1.92, 0.1, 0.052, 0.042)],
+  }
+  const pose = [[arti.giu, arti.giu, []], [arti.su, arti.su, [[0.285, 1.87, 0.12], [-0.285, 1.87, 0.12]]], [arti.pugno, arti.giu, [[0.265, 1.97, 0.1]]]]
+  const corpi = pose.map(([d, s]) => mergeGeometries([busto, gamba(1), gamba(-1), ...d(1), ...s(-1)]))
+  const sfera = (r, d, f) => pezzo(new THREE.IcosahedronGeometry(r, d), f)
+  const teste = pose.map(([, , mani]) => mergeGeometries([sfera(0.1, leggero ? 1 : 2, g => g.scale(0.82, 1.16, 0.96).translate(0, 1.61, 0.012)), ...mani.map(m => sfera(0.052, 0, g => g.scale(0.8, 1.15, 0.8).translate(...m)))]))
+  const chioma = pezzo(new THREE.SphereGeometry(0.119, lati + 1, 5, 0, 6.3, 0, 1.62), g => g.scale(0.9, 1.2, 1.08).rotateX(-0.42).translate(0, 1.625, -0.014))
+  const sciarpa = mergeGeometries([pezzo(new THREE.TorusGeometry(0.1, 0.042, 6, lati + 2), g => g.rotateX(Math.PI / 2 + 0.15).translate(0, 1.47, 0.015)), pezzo(new THREE.BoxGeometry(0.095, 0.4, 0.03), g => g.rotateX(-0.06).translate(0.05, 1.25, 0.15))])
+  const lontano = mergeGeometries([cil(0.23, 0.15, 1.45, 4, g => g.scale(1, 1, 0.6).translate(0, 0.72, 0)), pezzo(new THREE.OctahedronGeometry(0.13), g => g.scale(0.9, 1.15, 0.9).translate(0, 1.58, 0))])
+
+  const postoNoi = P.NOI.scalaSopra + (0.98 / P.raggio(61)) * 57.296
+  const vicini = [], lontani = [], limite = leggero ? [3.5, 15.5] : [-1, 18.5]
+  const passo = leggero ? 0.54 : 0.5
+  for (const f of file) {
+    const r = P.raggio(f), dg = (g0) => (g0 / r) * 57.296
+    for (let g = -P.ARCO + 1; g < P.ARCO - 1;) {
+      const vicino = g > limite[0] && g < limite[1]
+      const gg = g + dg((caso() - 0.5) * 0.12)
+      if (P.libero(gg, f) && caso() > 0.05 && !(Math.abs(gg - postoNoi) * r / 57.3 < 0.52 && f === 61)) (vicino ? vicini : lontani).push([gg, f])
+      g += dg(vicino ? passo : leggero ? 0.95 : 0.6)
+    }
+  }
+  const tmp = new THREE.Object3D(), col = new THREE.Color()
+  // a blocchi (zona e altezza): la scheda video salta quelli fuori inquadratura
+  const metti = (geo, elenco, colori) => {
+    const mat = conSalto(new THREE.MeshLambertMaterial()), blocchi = new Map()
+    for (const e of elenco) { if (!blocchi.has(e.b)) blocchi.set(e.b, []); blocchi.get(e.b).push(e) }
+    for (const lista of blocchi.values()) {
+      const m = new THREE.InstancedMesh(geo, mat, lista.length)
+      lista.forEach((e, i) => { tmp.position.set(...e.p); tmp.rotation.y = e.a; tmp.scale.set(e.s * e.l, e.s, e.s * e.l); tmp.updateMatrix(); m.setMatrixAt(i, tmp.matrix); m.setColorAt(i, col.set(scegli(colori))) })
+      m.computeBoundingSphere(); m.boundingSphere.radius += 1; scene.add(m)
+    }
+  }
+  const persona = ([g, f]) => ({ p: P.punto(g, P.raggio(f) + 0.33 + caso() * 0.12, P.quota(f)), a: Math.PI - g / 57.296 + (caso() - 0.5) * 0.7, s: 0.93 + caso() * 0.11, l: 0.95 + caso() * 0.25, b: `${f < 20 ? 0 : f < 40 ? 1 : f < 62 ? 2 : 3} ${Math.floor((g + 1) / 10)}` })
+  const gente = vicini.map(persona)
+  // niente braccia alzate subito davanti ai nostri occhi
+  const davanti = ([g, f]) => f > 55 && f < 62 && Math.abs(g - postoNoi) * 1.55 < 2.4
+  const inPosa = [0, 1, 2].map(k => gente.filter((_, i) => (davanti(vicini[i]) ? 0 : [0, 1, 0, 2, 0][i % 5]) === k))
+  inPosa.forEach((g, k) => { metti(corpi[k], g, GIACCHE); metti(teste[k], g, PELLE) })
+  metti(chioma, gente, CAPELLI)
+  metti(sciarpa, gente.filter(() => caso() < 0.55), ['#7b1a2a', '#95172e', '#fab906', '#d99a08', '#fff6e6'])
+  metti(lontano, lontani.map(persona), GIACCHE)
+  // seggiolini azzurri nella zona che attraversiamo
+  const sedile = mergeGeometries([new THREE.BoxGeometry(0.42, 0.04, 0.36).translate(0, 0.4, 0), new THREE.BoxGeometry(0.42, 0.32, 0.04).translate(0, 0.55, -0.18)])
+  const sedie = new THREE.InstancedMesh(sedile, new THREE.MeshLambertMaterial({ color: '#3d74b5' }), gente.length)
+  gente.forEach((e, i) => { const [g, f] = vicini[i]; tmp.position.set(...P.punto(g, P.raggio(f) + 0.5, P.quota(f))); tmp.rotation.y = Math.PI - g / 57.296; tmp.scale.setScalar(1); tmp.updateMatrix(); sedie.setMatrixAt(i, tmp.matrix) })
+  sedie.frustumCulled = false; scene.add(sedie)
+
+  // resto dello stadio: una fila di sagome per ogni gradone
+  const folla = tela(2048, 128, (x, w, h) => {
+    for (let i = 0; i < 74; i++) {
+      const cx = i * 27.7 + 12 + caso() * 6, a = 62 + caso() * 10; if (caso() < 0.08) continue
+      x.fillStyle = scegli(GIACCHE); x.beginPath(); x.roundRect(cx - 12, h - a, 24, a + 8, 8); x.fill()
+      if (caso() < 0.28) { x.lineWidth = 6; x.strokeStyle = x.fillStyle; x.beginPath(); x.moveTo(cx - 9, h - a + 8); x.lineTo(cx - 15, h - a - 34); x.moveTo(cx + 9, h - a + 8); x.lineTo(cx + 15, h - a - 34); x.stroke() }
+      x.fillStyle = scegli(PELLE); x.beginPath(); x.ellipse(cx, h - a - 9, 6.5, 8.5, 0, 0, 7); x.fill()
+      x.fillStyle = scegli(CAPELLI); x.beginPath(); x.ellipse(cx, h - a - 13, 7, 6, 0, 0, 7); x.fill()
+    }
+  })
+  folla.wrapS = THREE.RepeatWrapping
+  const sagome = new Quadri()
+  for (const f of file) {
+    const r = P.raggio(f) + 0.4, y = P.quota(f); let u = caso()
+    for (let k = 1; k < giro.length; k++) {
+      const a = giro[k - 1], b = giro[k]; if (a.zona === 'sud' && b.zona === 'sud') continue
+      const pa = P.suAnello(a, r, y), pb = P.suAnello(b, r, y), du = Math.hypot(pa[0] - pb[0], pa[2] - pb[2]) / 38
+      if (a.zona === 'nord' && f > 50 && Math.abs(a.g) < P.tabellone(f)) { u += du; continue }
+      sagome.add(pa, pb, [pb[0], y + 2.35, pb[2]], [pa[0], y + 2.35, pa[2]], [u, 0, u + du, 0, u + du, 1, u, 1]); u += du
+    }
+  }
+  scene.add(new THREE.Mesh(sagome.geo(), new THREE.MeshBasicMaterial({ map: folla, color: '#b9aeb2', alphaTest: 0.5, side: THREE.DoubleSide })))
+
+  // ---------- striscioni dei gruppi ----------
+  const punti = []
+  const appendi = (tex, g, r, y, w, h) => {
+    const m = new THREE.MeshBasicMaterial({ map: tex, color: '#dcd3d0' })
+    for (const verso of [0, 1]) { // leggibile dal campo e anche dalla curva
+      const s = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m)
+      s.position.set(...P.punto(g, r + (verso ? 0.04 : 0), y)); s.rotation.y = Math.PI - g / 57.296 + verso * Math.PI; scene.add(s)
+    }
+  }
+  for (const G of GRUPPI) {
+    const h = 1.5, tex = tela(1024, Math.round((1024 * h) / G.largo), (x, w, hh) => {
+      x.fillStyle = G.fondo; x.fillRect(0, 0, w, hh); x.fillStyle = G.testo; x.textAlign = 'center'; x.textBaseline = 'middle'
+      let c = hh * 0.8; do { x.font = `${c}px "Russo One"`; c -= 2 } while (x.measureText(G.nome.toUpperCase()).width > w * 0.93)
+      x.fillText(G.nome.toUpperCase(), w / 2, hh * 0.54)
+      x.globalAlpha = 0.1; x.fillStyle = '#000'; for (let i = 0; i < 9; i++) x.fillRect(w * caso(), 0, 6 + caso() * 22, hh)
+    })
+    const [r, y] = G.livello === 'balaustra' ? [53.5, 2.35] : G.livello === 'muretto' ? [82.65, P.VOMITORI.some(([a, b]) => Math.abs(G.lato) > a && Math.abs(G.lato) < b) ? 18.3 : 16.5] : [P.raggio(G.livello), P.quota(G.livello) + 2.6]
+    appendi(tex, G.lato, r, y, G.largo, h)
+    punti.push({ nome: G.nome, v: V(P.punto(G.lato, r, y + 1.1)) })
+  }
+  const carica = (n, poi) => { const t = new THREE.TextureLoader().load(base + 'img/' + n, () => { poi?.(); api.sporca() }); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t }
+  const gNoi = P.NOI.scalaSopra + 3.6
+  appendi(carica('striscione.webp'), gNoi, P.raggio(66), P.quota(66) + 2.9, 9, 1.12)
+  const noi = V(P.punto(gNoi, P.raggio(66), P.quota(66) + 3.7))
+
+  // ---------- bandiere ----------
+  const vento = m => {
+    m.onBeforeCompile = sh => {
+      sh.uniforms.uT = tempo
+      sh.vertexShader = 'uniform float uT;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        float o = uT*3.2 + modelMatrix[3].x; float k = uv.x;
+        transformed.z += sin(k*6. - o)*.32*k; transformed.y += sin(k*4. - o*.8)*.16*k - k*k*.18;`)
+    }
+    return m
+  }
+  const stoffa = d => tela(384, 256, (x, w, h) => d(x, w, h))
+  const stoffe = [
+    stoffa((x, w, h) => { x.fillStyle = '#8c1f30'; x.fillRect(0, 0, w, h / 2); x.fillStyle = '#fab906'; x.fillRect(0, h / 2, w, h / 2) }),
+    stoffa((x, w, h) => { for (let i = 0; i < 6; i++) { x.fillStyle = i % 2 ? '#fab906' : '#8c1f30'; x.fillRect((i * w) / 6, 0, w / 6 + 1, h) } }),
+    stoffa((x, w, h) => { x.fillStyle = '#fab906'; x.fillRect(0, 0, w, h); x.fillStyle = '#8c1f30'; x.beginPath(); x.moveTo(0, 0); x.lineTo(w, h); x.lineTo(0, h); x.fill() }),
+    carica('bandiera.webp'),
+  ].map(map => vento(new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide, emissive: '#2a1216' })))
+  const drappo = new THREE.PlaneGeometry(1, 1, 16, 6).translate(0.5, 0, 0), asta = new THREE.CylinderGeometry(0.022, 0.03, 1, 6), legno = new THREE.MeshLambertMaterial({ color: '#b98a55' })
+  const bandiera = (g, f, k, w = 2.2, alt = 3.7) => {
+    const G = new THREE.Group(), a = new THREE.Mesh(asta, legno), d = new THREE.Mesh(drappo, stoffe[k]), h = w * (k === 3 ? 0.707 : 0.66)
+    a.scale.y = alt; a.position.y = 1 + alt / 2 - 0.4; d.scale.set(w, h, 1); d.position.y = 1 + alt - 0.45 - h / 2; G.add(a, d)
+    G.position.set(...P.punto(g, P.raggio(f) + 0.35, P.quota(f))); G.rotation.set(0, Math.PI - g / 57.296 + (caso() - 0.5) * 0.6, (caso() - 0.5) * 0.25); G.userData.z = G.rotation.z; G.userData.f = caso() * 6
+    scene.add(G); return G
+  }
+  const bandiere = [bandiera(P.NOI.scalaSopra + 3.4, 55, 3, 2.6, 3.4)]
+  for (let i = 0; i < (leggero ? 26 : 46); i++) {
+    const f = scegli(file), g = -40 + caso() * 80; if (!P.libero(g, f) || (Math.abs(g - (f < 40 ? 7 : 10.75)) < 2.6)) continue
+    bandiere.push(bandiera(g, f, i % 3, 1.7 + caso() * 1.3, 3.2 + caso() * 1.4))
+  }
+
+  // ---------- fumogeni, con gli sbuffi presi dalla nostra foto ----------
+  const fuochi = [[-7, 83.5, 17, 1], [15.8, 96, 25, 1], [-19, 62, 5, 0.9], [3, 72, 10, 0.8], [25, 78, 13, 0.8], [13.2, 99.5, 27, 1.1]]
+  const sbuffi = [], fumi = carica('sbuffi.webp', () => { for (const s of sbuffi) s.material.map.needsUpdate = true })
+  for (let i = 0; i < (leggero ? 30 : 60); i++) {
+    const t = fumi.clone(); t.repeat.set(0.5, 0.5); t.offset.set((i % 2) * 0.5, (Math.floor(i / 2) % 2) * 0.5)
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, opacity: 0, rotation: caso() * 6 }))
+    const quota = fuochi[i % fuochi.length][2], sale = Math.min(13, 29.5 - quota)
+    s.userData = { sale, cresce: Math.min(17, 2 * (32 - quota - sale) + 5), e: fuochi[i % fuochi.length], f: caso(), v: 0.045 + caso() * 0.03, dx: caso() - 0.5, dz: caso() - 0.5 }
+    scene.add(s); sbuffi.push(s)
+  }
+
+  // torce accese in mano alla gente
+  const fiamma = new THREE.CanvasTexture(alone.image), torce = []
+  for (let i = 0; i < 26; i++) {
+    const f = scegli(file), g = -36 + caso() * 72; if (!P.libero(g, f) || Math.hypot((g - postoNoi) * 1.5, (f - 61) * 0.7) < 7 || (f < 40 && Math.abs(g - 7) < 3)) continue
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: fiamma, color: i % 4 ? '#ff4a26' : '#ffb03a', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }))
+    s.position.set(...P.punto(g, P.raggio(f) + 0.2, P.quota(f) + 2.3)); s.userData.f = caso() * 9; scene.add(s); torce.push(s)
+  }
+
+  const api = {
+    renderer, scene, camera, punti, noi, sporco: true, sporca() { api.sporco = true },
+    taglia(w, h) { renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w / h < 0.8 ? 72 : 60; camera.updateProjectionMatrix() },
+    qualita(k) { renderer.setPixelRatio(Math.min(devicePixelRatio, leggero ? 1.5 : 1.75) * k) },
+    disegna(t, fumo, foga) {
+      tempo.value = t; salto.value = foga
+      for (const b of bandiere) b.rotation.z = b.userData.z + Math.sin(t * 1.5 + b.userData.f) * 0.2
+      for (const s of torce) s.scale.setScalar(4.2 + Math.sin(t * 17 + s.userData.f) * 0.5 + Math.sin(t * 29 + s.userData.f * 3) * 0.4)
+      for (const s of sbuffi) {
+        const u = s.userData, k = (u.f + t * u.v) % 1, [g, r, y, forza] = u.e, p = P.punto(g, r, y)
+        s.position.set(p[0] + u.dx * (2 + k * 14), p[1] + 1 + k * u.sale, p[2] + u.dz * (2 + k * 8) - k * 5)
+        s.scale.setScalar(2 + k * u.cresce)
+        const d = s.position.distanceTo(camera.position)
+        s.material.opacity = Math.sin(Math.PI * Math.pow(k, 0.6)) * 0.95 * fumo * forza * THREE.MathUtils.smoothstep(d, 3, 11)
+      }
+      renderer.render(scene, camera)
+    },
+  }
+  return api
+}

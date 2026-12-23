@@ -1,8 +1,0 @@
-.shop-card__img--sciarpa {
-  object-position: bottom;
-  object-fit: cover;
-  transform: scale(1.1);
-}
-.shop-card:hover .shop-card__img--sciarpa {
-  transform: scale(1.15);
-}
