@@ -2,7 +2,7 @@
 // lato: gradi dal centro della curva. Positivo = verso Monte Mario (settori 19, 18, 17),
 //       negativo = verso Tevere (settori 20, 21, 22). Un settore vale circa 14 gradi.
 // livello: 'balaustra' (davanti alla fila 1), 'muretto' (sopra il ballatoio) oppure numero di fila.
-// Fonti: asromaultras.org/gruppi.html, ilnapolista.it 13/1/2023, Wikipedia. Da confermare a occhio.
+// Fonti: asromaultras.org/gruppi.html, ilnapolista.it 13/1/2023, Wikipedia. Posizioni confermate da Ale il 23/12/2026.
 export const GRUPPI = [
   { nome: 'Gruppo Roma', lato: 0, livello: 'balaustra', largo: 12, fondo: '#7b1a2a', testo: '#fab906' },
   { nome: 'Insurrezione Giallorossa', lato: -12.5, livello: 'balaustra', largo: 10, fondo: '#fab906', testo: '#7b1a2a' },
