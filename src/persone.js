@@ -1,0 +1,147 @@
+// Le persone scolpite da strumenti/scolpisci.py: caricamento e materiali.
+import * as THREE from 'three'
+
+export const SCALA = 2.2 // le posizioni sono salvate fra -1 e 1
+const ZONE = ['maglia', 'pelle', 'calzoni', 'scarpe', 'capelli', 'labbra', 'suola', 'sciarpa', 'bocca'] // stesso ordine dello script
+
+export async function caricaModelli(url) {
+  const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`)
+  const b = await r.arrayBuffer(), n = new Uint32Array(b, 0, 1)[0], indice = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), forme = {}
+  for (const [nome, [da, v, i, lungo]] of Object.entries(indice)) {
+    const p = 4 + n + da, q = p + Math.ceil((v * 6) / 4) * 4, g = new THREE.BufferGeometry(), nz = new THREE.InterleavedBuffer(new Int8Array(b, q, v * 4), 4)
+    g.setAttribute('position', new THREE.BufferAttribute(new Int16Array(b, p, v * 3), 3, true))
+    g.setAttribute('normal', new THREE.InterleavedBufferAttribute(nz, 3, 0, true)); g.setAttribute('zona', new THREE.InterleavedBufferAttribute(nz, 1, 3))
+    g.setIndex(new THREE.BufferAttribute(lungo ? new Uint32Array(b, q + v * 4, i) : new Uint16Array(b, q + v * 4, i), 1)); forme[nome] = g
+  }
+  return forme
+}
+
+export const RUMORE = `
+  float caso3(vec3 p){ p = fract(p*.3183099 + .1); p *= 17.; return fract(p.x*p.y*p.z*(p.x + p.y + p.z)); }
+  float nube(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3. - 2.*f);
+    return mix(mix(mix(caso3(i), caso3(i + vec3(1,0,0)), f.x), mix(caso3(i + vec3(0,1,0)), caso3(i + vec3(1,1,0)), f.x), f.y), mix(mix(caso3(i + vec3(0,0,1)), caso3(i + vec3(1,0,1)), f.x), mix(caso3(i + vec3(0,1,1)), caso3(i + vec3(1,1,1)), f.x), f.y), f.z); }`
+
+// volto dipinto sulla forma: q in metri, pelo = colore dei capelli
+const VOLTO = `
+  vec3 volto(vec3 pelle, vec3 q, vec3 pelo, float barba, float fine_, float larga){
+    vec3 c = pelle; vec2 f = vec2(abs(q.x), q.y - 1.645); float avanti = smoothstep(.03, .07, q.z);
+    c *= mix(vec3(1.), vec3(1.04, .88, .84), avanti*(smoothstep(.03, 0., length(f - vec2(.045, -.022))) + .8*smoothstep(.02, 0., length(f - vec2(0., -.034)))));
+    c *= 1. - .3*avanti*smoothstep(.021, .008, length((f - vec2(.032, 0.))*vec2(1., 1.5)));
+    float ciglio = smoothstep(.0066, .003, abs(f.y - .0205 - .17*(f.x - .014) + 20.*pow(max(0., f.x - .036), 2.))) * smoothstep(.009, .015, f.x) * smoothstep(.058, .048, f.x) * avanti;
+    c = mix(c, pelo, ciglio*(.6 + .4*fine_));
+    float giu = smoothstep(-.012, -.05, f.y + .19*max(0., .07 - q.z)) * smoothstep(-.16, -.115, f.y) * smoothstep(-.055, -.012, q.z);
+    giu *= smoothstep(.75, 1.15, length((f - vec2(0., -.066))/vec2(.026, .0125))) * smoothstep(.008, .02, length((f - vec2(0., -.04))*vec2(.8, 1.)));
+    c = mix(c, pelo*1.15, giu*barba*(.5 + .5*fine_));
+    // attaccatura dei capelli sfumata
+    float cuoio = min(-(q.z - .058)*.72 + (f.y - .052)*.9, f.y + .052 - .5*clamp(q.z + .045, -1., 0.));
+    return mix(c, pelo, smoothstep(-.016, .002, cuoio + (fine_ - .5)*.014 + (larga - .5)*.006));
+  }`
+
+// persona vista da vicino: colori per zona, trama della stoffa, barba e sopracciglia, stampe della maglietta che seguono le pieghe
+export function vestito(colori, { barba = 0, petto = null, schiena = null } = {}) {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.86, metalness: 0 })
+  const c = ZONE.map(z => new THREE.Color(colori[z] || '#222'))
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, { uC: { value: c }, uC7: { value: c[7] }, uBarba: { value: barba }, uPelo: { value: new THREE.Color(colori.capelli) }, uPetto: { value: petto }, uSchiena: { value: schiena } })
+    sh.vertexShader = `attribute float zona; uniform vec3 uC[9]; varying vec3 vTinta, vDove, vVerso; varying float vPelle, vMaglia, vLucido, vLana;\n` + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      int z = int(zona + .5); vTinta = uC[z]; vDove = position*${SCALA}; vVerso = normal; vPelle = z == 1 || z == 5 ? 1. : 0.; vMaglia = z == 0 ? 1. : 0.; vLana = z == 7 && vDove.y > 1.3 ? 1. : 0.; vLucido = z == 5 || z == 8 ? .45 : z == 1 ? .28 : z == 3 ? .3 : 0.;`)
+    sh.fragmentShader = `uniform sampler2D uPetto, uSchiena; uniform vec3 uPelo, uC7; uniform float uBarba; varying vec3 vTinta, vDove, vVerso; varying float vPelle, vMaglia, vLucido, vLana;\n${RUMORE}\n${VOLTO}\n` + sh.fragmentShader
+      .replace('#include <color_fragment>', `
+        vec3 q = vDove; float fine_ = nube(q*420.), larga = nube(q*34.);
+        diffuseColor.rgb = vTinta * mix(.84 + .3*larga + .12*(fine_ - .5), .93 + .1*larga + .06*(fine_ - .5), vPelle);
+        if (vPelle > .5 && q.y > 1.5 && abs(q.x) < .11 && abs(q.z) < .16) diffuseColor.rgb = volto(diffuseColor.rgb, q, uPelo, uBarba, fine_, larga);
+        if (vPelle > .5) diffuseColor.rgb *= 1. - .38*smoothstep(1.625, 1.668, q.y)*step(.02, q.z); // visiera
+        if (vLana > .5) { // maglia a coste e le due righe
+          float giroL = atan(q.x, q.z - .01), h = q.y - .26*(q.z - .1) - .006*sin(giroL*3.), coste = .5 + .5*sin(giroL*150.);
+          vec3 filo = uC7.r > .3 ? vec3(.17, .012, .025) : vec3(.6, .29, .012);
+          diffuseColor.rgb = mix(diffuseColor.rgb, filo, max(smoothstep(.0052, .0042, abs(h - 1.592)), smoothstep(.0052, .0042, abs(h - 1.574)))*.95);
+          diffuseColor.rgb *= .74 + .3*coste + .14*fine_; diffuseColor.rgb *= .68 + .32*smoothstep(1.44, 1.56, q.y);
+        }
+        if (vMaglia > .5) {
+          vec2 a = vec2((q.x - .04)/.142, (q.y - 1.247)/.0574), b = vec2(.5 - q.x/.37, (q.y - .93)/.434);
+          if (vVerso.z > .1 && all(greaterThan(a, vec2(0.))) && all(lessThan(a, vec2(1.)))) { vec4 s = texture2D(uPetto, a); diffuseColor.rgb = mix(diffuseColor.rgb, s.rgb*.9, s.a); }
+          if (vVerso.z < -.1 && all(greaterThan(b, vec2(0.))) && all(lessThan(b, vec2(1.)))) { vec4 s = texture2D(uSchiena, b); diffuseColor.rgb = mix(diffuseColor.rgb, s.rgb*.9, s.a*(.9 + .1*fine_)); }
+        }`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor -= vLucido*(.7 + .6*fine_);')
+      .replace('#include <opaque_fragment>', `
+        float orlo = pow(1. - abs(dot(normal, normalize(vViewPosition))), 3.);
+        outgoingLight += diffuseColor.rgb*vPelle*vec3(.16, .045, .03) + orlo*mix(vec3(.05, .022, .016), vec3(.16, .06, .035), vPelle)*(.5 + .5*normal.y);
+        #include <opaque_fragment>`)
+  }
+  m.customProgramCacheKey = () => 'vestito'
+  return m
+}
+
+// gente intorno: una sola chiamata per posa, i colori li sceglie la scheda video persona per persona
+export function folla(tempo, salto, scuro = 1) {
+  const m = new THREE.MeshLambertMaterial()
+  const v = (...a) => `vec3[${a.length}](${a.map(x => { const c = new THREE.Color(x); return `vec3(${c.r.toFixed(4)},${c.g.toFixed(4)},${c.b.toFixed(4)})` }).join(',')})`
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uT = tempo; sh.uniforms.uS = salto; sh.uniforms.uScuro = { value: scuro }
+    sh.vertexShader = `attribute float zona; uniform float uT, uS; varying vec3 vTinta, vDove, vPelo; varying float vPelle, vGiacca, vFase;\n` + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+      vec2 dov = instanceMatrix[3].xz; float fase = fract(sin(dot(dov, vec2(12.98, 78.23)))*43758.5), h2 = fract(fase*91.7), h3 = fract(fase*417.3), h4 = fract(fase*53.1);
+      vec3 pantaloni[5] = ${v('#1b2233', '#15161b', '#2b3850', '#3b3a3d', '#1f2430')}; vec3 pelli[4] = ${v('#c99477', '#b98062', '#d6a489', '#9c6a4e')}; vec3 chiome[6] = ${v('#17110e', '#241914', '#3a2a1f', '#0e0d0e', '#5b1522', '#4c4744')}; vec3 lane[4] = ${v('#7b1a2a', '#95172e', '#e09c0a', '#c98a08')}; vec3 suole[3] = ${v('#d8d4cc', '#1b1b1f', '#6d6a66')};
+      int z = int(zona + .5); vec3 giacca = vec3(.02);
+      #ifdef USE_INSTANCING_COLOR
+      giacca = instanceColor;
+      #endif
+      float righe = step(.5, fract(position.y*${SCALA}*7.));
+      vTinta = z == 0 ? giacca : z == 1 ? pelli[int(h2*4.)] : z == 2 ? pantaloni[int(h3*5.)] : z == 3 ? suole[int(h4*3.)] : z == 4 ? chiome[int(h3*6.)] : h4 < .5 ? mix(lane[0], lane[2], righe) : lane[int(h2*4.)];
+      vPelle = z == 1 ? 1. : 0.; vGiacca = z == 0 ? 1. : 0.; vDove = position*${SCALA}; vFase = fase; vPelo = chiome[int(h3*6.)];
+      if (z == 7 && h3 > .55) transformed = vec3(0., .62, 0.);
+      transformed.y += abs(sin(uT*3.4 + fase*.9)) * .075 * uS * step(.25, fase);
+      transformed.x += sin(uT*1.3 + fase*6.3) * .014 * smoothstep(.22, .8, position.y);
+      #endif`)
+    sh.fragmentShader = `uniform float uScuro; varying vec3 vTinta, vDove, vPelo; varying float vPelle, vGiacca, vFase;\n${RUMORE}\n${VOLTO}\n` + sh.fragmentShader
+      .replace('#include <color_fragment>', `
+        vec3 q = vDove, s = q + vFase*40.; float dc = length(vViewPosition), vic = 1. - smoothstep(7., 14., dc), larga = nube(s*26.), fine_ = mix(.5, nube(s*300.), vic);
+        diffuseColor.rgb = vTinta * mix(.82 + .36*larga, 1., vPelle*.7) * (.93 + .14*fine_);
+        if (vPelle > .5 && q.y > 1.5 && abs(q.x) < .11 && abs(q.z) < .16) {
+          diffuseColor.rgb = volto(diffuseColor.rgb, q, vPelo, step(.45, fract(vFase*7.3))*.85, fine_, larga);
+          vec2 f = vec2(abs(q.x), q.y - 1.645), o = (f - vec2(.032, .0005))/vec2(.0135, .0058); float av = step(.05, q.z), occ = smoothstep(1.15, .85, length(o))*av;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.55, .52, .49), occ); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.03, .02, .015), smoothstep(.0058, .0044, length(f - vec2(.032, .001)))*occ);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.05, .03, .025), smoothstep(.0022, .0008, abs(f.y - .0065 + 14.*pow(f.x - .032, 2.)))*step(abs(f.x - .032), .015)*av);
+          vec2 b = vec2(f.x/.0235, (f.y + .0635)/.0095); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.33, .12, .1), smoothstep(1.1, .8, length(b))*av*.75); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.05, .015, .015), smoothstep(1., .7, length(b*vec2(1.25, 2.2 - 1.2*step(.5, fract(vFase*13.)))))*av);
+        }
+        if (vGiacca > .5) { // lampo, tasche, fondo elastico, riga sul petto per qualcuno
+          float zip = smoothstep(.0055, .003, abs(q.x))*step(.02, q.z)*step(q.y, 1.47), fondo = smoothstep(.83, .825, q.y);
+          diffuseColor.rgb *= 1. - .55*zip; diffuseColor.rgb *= 1. - fondo*(.25 + .2*sin(atan(q.x, q.z)*90.));
+          float tasca = smoothstep(.004, .002, abs((q.y - 1.0) + (abs(q.x) - .13)*1.4))*step(.07, abs(q.x))*step(abs(q.x), .165)*step(.05, q.z); diffuseColor.rgb *= 1. - .5*tasca;
+          if (fract(vFase*31.) > .72) diffuseColor.rgb = mix(diffuseColor.rgb, fract(vFase*31.) > .86 ? vec3(.62, .3, .02) : vec3(.6, .57, .52), smoothstep(.035, .03, abs(q.y - 1.235))*step(abs(q.x), .2)*.85);
+        }`)
+      .replace('#include <opaque_fragment>', `
+        float orlo = pow(1. - abs(dot(normal, normalize(vViewPosition))), 4.);
+        outgoingLight = outgoingLight*uScuro + diffuseColor.rgb*vPelle*vec3(.12, .03, .02)*uScuro + orlo*vec3(.30, .12, .05)*smoothstep(.8, 6., dc)*(.4 + .6*clamp(normal.y + .3, 0., 1.));
+        #include <opaque_fragment>`)
+  }
+  m.customProgramCacheKey = () => 'folla'
+  return m
+}
+
+// occhiali scuri a mascherina
+let lenti
+export function occhiali() {
+  if (!lenti) {
+    const g = new THREE.PlaneGeometry(1, 1, 24, 6), p = g.attributes.position
+    for (let i = 0; i < p.count; i++) { const a = p.getX(i) * 2, b = p.getY(i) * 2, k = Math.abs(a), alto = 0.0165 * (k < 0.16 ? 0.42 + k * 3.6 : Math.sqrt(Math.max(0.12, 1 - Math.max(0, k - 0.55) ** 2 * 3.4))); p.setXYZ(i, Math.sin(a * 0.95) * 0.0855, 1.6455 + b * alto + (b < 0 ? 0 : 0.002), Math.cos(a * 0.95) * 0.068 + 0.045 + (1 - b * b) * 0.003) }
+    g.computeVertexNormals()
+    const st = new THREE.BoxGeometry(0.003, 0.006, 0.105), aste = [1, -1].map(s => [st, s])
+    lenti = { g, st, aste, vetro: new THREE.MeshPhongMaterial({ color: '#08080b', specular: '#2a2624', shininess: 30, side: THREE.DoubleSide }), osso: new THREE.MeshLambertMaterial({ color: '#0c0c0f' }) }
+  }
+  return [new THREE.Mesh(lenti.g, lenti.vetro), ...lenti.aste.map(([g, s]) => { const m = new THREE.Mesh(g, lenti.osso); m.position.set(s * 0.0755, 1.648, 0.035); m.rotation.y = s * -0.09; return m })]
+}
+
+// occhi: sfera con l'iride davanti
+let occhio
+export function occhi() {
+  if (!occhio) {
+    const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d')
+    x.fillStyle = '#b8aea3'; x.fillRect(0, 0, 128, 128); const g = x.createRadialGradient(64, 64, 4, 64, 64, 30); g.addColorStop(0, '#0a0605'); g.addColorStop(0.42, '#0a0605'); g.addColorStop(0.5, '#4a2c18'); g.addColorStop(0.9, '#2c190e'); g.addColorStop(1, 'rgba(60,40,30,0)')
+    x.fillStyle = g; x.fillRect(0, 0, 128, 128); const o = x.createLinearGradient(0, 28, 0, 70); o.addColorStop(0, 'rgba(20,10,8,.85)'); o.addColorStop(1, 'rgba(20,10,8,0)'); x.fillStyle = o; x.fillRect(0, 0, 128, 70); x.fillStyle = 'rgba(255,255,255,.85)'; x.beginPath(); x.arc(56, 54, 3.4, 0, 7); x.fill()
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace
+    const s = new THREE.SphereGeometry(0.0118, 14, 10), p = s.attributes.position, u = s.attributes.uv; for (let i = 0; i < p.count; i++) u.setXY(i, 0.5 + p.getX(i) / 0.0236, p.getZ(i) < 0 ? 0 : 0.5 + p.getY(i) / 0.0236)
+    occhio = [s, new THREE.MeshStandardMaterial({ map: t, roughness: 0.25 })]
+  }
+  return [1, -1].map(k => { const m = new THREE.Mesh(...occhio); m.position.set(k * 0.032, 1.6445, 0.0768); return m })
+}

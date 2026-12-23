@@ -18,7 +18,7 @@
   <link rel="stylesheet" href="/src/stile.css">
 </head>
 <body>
-  <a class="salta" href="#materiale">Vai al contenuto</a>
+  <a class="salta" href="#chi-siamo">Vai al contenuto</a>
   <canvas id="stadio" aria-hidden="true"></canvas>
   <div class="etichetta" aria-hidden="true"><span id="noi">Noi siamo qui</span></div>
   <div class="agganci" id="agganci"></div>
@@ -27,7 +27,7 @@
     <p class="contatore" aria-hidden="true">Gradino <b id="numero">1</b></p>
     <nav aria-label="Principale">
       <a href="#chi-siamo">Chi siamo</a>
-      <a href="#materiale">Materiale</a>
+      <a href="#materiale" id="voce-materiale">Materiale</a>
       <button type="button" data-apri="adesivi">Adesivi</button>
       <a href="https://instagram.com/gradino61" target="_blank" rel="noopener">Instagram</a>
     </nav>
@@ -44,8 +44,8 @@
       </div>
     </section>
 
-    <section class="tappa" id="tappa-materiale" style="--alta:340" aria-labelledby="t-mat">
-      <span class="ancora" id="materiale" style="top:170svh"></span>
+    <section class="tappa" id="tappa-materiale" style="--alta:200" aria-labelledby="t-mat">
+      <span class="ancora" id="materiale" style="top:70svh"></span>
       <div class="quadro">
         <div class="telo telo-materiale">
           <h2 id="t-mat">Il materiale</h2>
@@ -63,21 +63,28 @@
       </div>
     </section>
 
-    <section class="tappa" id="tappa-arrivo" style="--alta:700" aria-labelledby="t-arrivo">
+    <section class="tappa" id="tappa-arrivo" style="--alta:640" aria-labelledby="t-arrivo">
       <span class="ancora" id="chi-siamo" style="top:70svh"></span>
-      <span class="ancora" id="sessantuno" style="top:440svh"></span>
+      <span class="ancora" id="sessantuno" style="top:320svh"></span>
       <div class="guarda" id="guarda"><p id="dove">Sei al 61. Trascina per guardarti intorno.</p><button class="bottone" id="campo" type="button">Vista dal campo</button></div>
       <div class="quadro quadro-arrivo">
         <div class="arrivo">
-          <canvas id="striscione" role="img" aria-label="Striscione Gradino 61"></canvas>
           <h2 id="t-arrivo">Ci trovi qui</h2>
           <p>Curva Sud, settore 19, gradino 61.<br>Per il materiale e le trasferte scrivici su Instagram.</p>
-          <a class="bottone" href="https://instagram.com/gradino61" target="_blank" rel="noopener">Scrivi a @gradino61</a>
-          <button class="bottone chiaro" type="button" data-apri="loghi">Scarica loghi e adesivi</button>
+          <div>
+            <a class="bottone" href="https://instagram.com/gradino61" target="_blank" rel="noopener">Scrivi a @gradino61</a>
+            <button class="bottone chiaro" type="button" data-apri="loghi">Scarica loghi e adesivi</button>
+          </div>
         </div>
       </div>
     </section>
   </main>
+
+  <div class="scorri" id="scorri" aria-hidden="true">
+    <svg class="topo" viewBox="0 0 34 54" width="34" height="54"><rect x="2" y="2" width="30" height="50" rx="15"/><circle cx="17" cy="15" r="3.6"/></svg>
+    <svg class="dito" viewBox="0 0 40 66" width="40" height="66"><path d="M20 62V10M9 21 20 9l11 12"/><circle cx="20" cy="48" r="10"/></svg>
+    <span>Scorri</span>
+  </div>
 
   <div class="coreografie" id="coreografie" role="group" aria-label="Scegli la coreografia">
     <p aria-live="polite"><b id="coreo-nome"></b> <span id="coreo-partita"></span></p>

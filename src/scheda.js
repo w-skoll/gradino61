@@ -28,6 +28,8 @@ export function creaScheda(d) {
     if (k === 'instagram') return void window.open(IG, '_blank', 'noopener')
     if (k === 'adesivi') return mostra('Prendi e attacca', linguette('adesivi'), griglia(ADESIVI, 'adesivi'))
     if (k === 'loghi') return mostra('I nostri loghi', linguette('loghi'), griglia(LOGHI.filter(l => l.epoca === 'oggi'), 'loghi'), el('h3', {}, 'Le prime versioni'), griglia(LOGHI.filter(l => l.epoca !== 'oggi'), 'loghi'))
+    if (k === 'materiale') return mostra('Il materiale', el('ul', { class: 'tre' }, ...['sciarpa', 'maglietta', 'cappellino'].map(q => el('li', {}, el('button', { type: 'button', onclick: () => apri(q) }, el('img', { src: `${base}img/${PRODOTTI[q].foto}`, width: 760, height: 760, alt: '' }), el('span', {}, PRODOTTI[q].nome), el('b', {}, PRODOTTI[q].prezzo))))),
+      el('p', {}, 'Scrivici in privato cosa vuoi e la taglia.'), el('a', { class: 'bottone', href: IG, target: '_blank', rel: 'noopener' }, 'Ordina su Instagram'))
     const p = PRODOTTI[k]; if (!p) return
     mostra(p.nome, el('div', { class: 'uno prodotto' }, el('img', { src: `${base}img/${p.foto}`, width: 760, height: 760, alt: p.nome }),
       el('div', { class: 'scarica' }, el('p', { class: 'prezzo' }, p.prezzo), el('p', {}, p.testo), el('a', { class: 'bottone', href: IG, target: '_blank', rel: 'noopener' }, 'Ordina su Instagram'))))

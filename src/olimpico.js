@@ -4,6 +4,7 @@ import * as P from './pianta.js'
 import { GRUPPI } from './gruppi.js'
 import { creaNostri, seggiolino } from './nostri.js'
 import { creaCoreografie } from './coreografie.js'
+import { RUMORE, SCALA, caricaModelli, folla as vestiFolla } from './persone.js'
 
 const base = import.meta.env.BASE_URL
 let seme = 61
@@ -42,14 +43,53 @@ export function creaOlimpico(canvas, { leggero }) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.15
   const scene = new THREE.Scene()
-  scene.background = new THREE.Color('#170b14')
+  // cielo di Roma di notte: blu profondo in alto, caldo dove arrivano le luci della citta'
+  { const c = document.createElement('canvas'); c.width = 8; c.height = 256; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, '#070914'); g.addColorStop(0.3, '#11101f'); g.addColorStop(0.46, '#2a1822'); g.addColorStop(0.52, '#4a2524'); g.addColorStop(1, '#170b14'); x.fillStyle = g; x.fillRect(0, 0, 8, 256)
+    const t = new THREE.CanvasTexture(c); t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace; scene.background = t }
   scene.fog = new THREE.FogExp2('#3b1a22', 0.0042)
   const camera = new THREE.PerspectiveCamera(60, 1, 0.12, 600)
-  scene.add(new THREE.HemisphereLight('#c9bfd0', '#4a2028', 1.25))
-  const fari = new THREE.DirectionalLight('#fff3df', 2.1); fari.position.set(30, 70, -60); scene.add(fari)
+  scene.add(new THREE.HemisphereLight('#c4c0d2', '#4a2a28', 1.15))
+  const fari = new THREE.DirectionalLight('#fff1dc', 2.7); fari.position.set(30, 70, -60); scene.add(fari, fari.target)
+  // ombre vere solo intorno a chi guarda: la zona illuminata si sposta con la camera
+  const VERSO = new THREE.Vector3(30, 70, -60).normalize(), RAGGIO = leggero ? 7 : 10, LATO = leggero ? 1024 : 2048
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; fari.castShadow = true; fari.shadow.mapSize.set(LATO, LATO); fari.shadow.bias = -0.0006; fari.shadow.normalBias = 0.025; fari.shadow.radius = 2.5
+  Object.assign(fari.shadow.camera, { left: -RAGGIO, right: RAGGIO, top: RAGGIO, bottom: -RAGGIO, near: 1, far: 90 }); fari.shadow.camera.updateProjectionMatrix()
+  const centroOmbra = new THREE.Vector3(), guarda = new THREE.Vector3()
+  const ombre = () => {
+    camera.getWorldDirection(guarda); centroOmbra.copy(camera.position).addScaledVector(guarda, RAGGIO * 0.62)
+    // a passi interi di pixel, cosi' i bordi non sfarfallano
+    const passo = (RAGGIO * 2) / LATO * 8; centroOmbra.set(Math.round(centroOmbra.x / passo) * passo, Math.round(centroOmbra.y / passo) * passo, Math.round(centroOmbra.z / passo) * passo)
+    fari.target.position.copy(centroOmbra); fari.position.copy(centroOmbra).addScaledVector(VERSO, 45)
+  }
   const carica = (n, poi) => { const t = new THREE.TextureLoader().load(base + 'img/' + n, t => { poi?.(t); api.sporca() }); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t }
   const tempo = { value: 0 }, salto = { value: 0.3 }, toccabili = []
-  const nostri = creaNostri({ cartella: base + 'img/', carica, sporca: () => api.sporca(), tempo, leggero }); scene.add(nostri.gruppo, nostri.parete)
+  const nostri = creaNostri({ cartella: base + 'img/', carica, sporca: () => api.sporca(), tempo, modelli: caricaModelli(`${base}modelli/gruppo${leggero ? '-tel' : ''}.bin`) }); scene.add(nostri.gruppo)
+
+  // cemento vissuto: macchie, colature, crepe, bordi consumati. Tutto calcolato sulla posizione, quindi non si ripete mai
+  const vissuto = m => {
+    m.onBeforeCompile = sh => {
+      sh.vertexShader = 'varying vec3 vLuogo; varying vec2 vLato;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvLuogo = position; vLato = uv;')
+      sh.fragmentShader = `varying vec3 vLuogo; varying vec2 vLato;
+        float c3(vec3 p){ p = fract(p*.3183099 + .1); p *= 17.; return fract(p.x*p.y*p.z*(p.x + p.y + p.z)); }
+        float nu(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3. - 2.*f);
+          return mix(mix(mix(c3(i), c3(i + vec3(1,0,0)), f.x), mix(c3(i + vec3(0,1,0)), c3(i + vec3(1,1,0)), f.x), f.y), mix(mix(c3(i + vec3(0,0,1)), c3(i + vec3(1,0,1)), f.x), mix(c3(i + vec3(0,1,1)), c3(i + vec3(1,1,1)), f.x), f.y), f.z); }
+        float grezzo(vec3 p){ return nu(p*55.)*.5 + nu(p*17.)*.32 + nu(p*150.)*.18; }\n` + sh.fragmentShader
+        .replace('#include <color_fragment>', `
+          vec3 L = vLuogo; float dv = length(vViewPosition), presso = 1. - smoothstep(9., 26., dv);
+          vec3 fg = normalize(cross(dFdx(L), dFdy(L))); float piano = smoothstep(.5, .9, abs(fg.y));
+          float macchie = nu(L*.55)*.55 + nu(L*2.1 + 7.)*.3 + nu(L*6.3)*.15, gr = mix(.5, grezzo(L), presso);
+          vec3 cem = mix(vec3(.27, .257, .248), vec3(.46, .443, .425), smoothstep(.22, .8, macchie*.72 + gr*.3));
+          float cola = smoothstep(.52, .82, nu(vec3(L.x*7., L.y*.7, L.z*7.)))*(1. - piano); cem *= 1. - .38*cola;
+          float v = vLato.y; cem *= mix(1., mix(.52, 1., smoothstep(0., .5, v)), 1. - piano); cem *= mix(1., mix(1., .5, smoothstep(.45, 1., v)), piano);
+          cem += .11*presso*(smoothstep(.09, 0., v)*piano + smoothstep(.9, 1., v)*(1. - piano))*smoothstep(.3, .6, nu(L*9.));
+          float sporco = smoothstep(.79, .83, nu(L*11.))*piano; cem = mix(cem, vec3(.09, .078, .075), .6*sporco*presso); cem = mix(cem, vec3(.62, .6, .57), .55*presso*piano*step(.9965, c3(floor(L*24.))));
+          diffuseColor.rgb = cem;`)
+        .replace('#include <normal_fragment_maps>', `
+          if (presso > .02) { float a0 = grezzo(L); vec3 px = dFdx(vViewPosition), py = dFdy(vViewPosition); vec3 r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1);
+            vec3 gr3 = sign(det)*(dFdx(a0)*r1 + dFdy(a0)*r2); normal = normalize(abs(det)*normal + gr3*.0045*presso*smoothstep(12., 3., dv)); }`)
+    }
+    return m
+  }
 
   // ---------- gradinate ----------
   const giro = P.anello(leggero ? 62 : 93, 30)
@@ -152,7 +192,7 @@ export function creaOlimpico(canvas, { leggero }) {
   }
   // area tabellone, senza posti
   for (let f = 51; f <= 75; f += 5) settore(cemento, -P.tabellone(f), P.tabellone(f), P.raggio(f), P.raggio(f + 5), P.quota(f) - 1, P.quota(f + 4) + 0.5)
-  scene.add(new THREE.Mesh(cemento.geo(), new THREE.MeshLambertMaterial({ map: grana, side: THREE.DoubleSide })))
+  { const m = new THREE.Mesh(cemento.geo(), vissuto(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }))); m.receiveShadow = true; scene.add(m) }
   const targa = tela(256, 100, (x, w, h) => { x.fillStyle = '#17301f'; x.fillRect(0, 0, w, h); x.fillStyle = '#eef6e6'; x.font = '62px "Russo One"'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('USCITA', w / 2, h / 2 + 4) })
   scene.add(new THREE.Mesh(uscite.geo(), new THREE.MeshBasicMaterial({ map: targa, side: THREE.DoubleSide })))
   scene.add(new THREE.Mesh(blocchi.geo(), new THREE.MeshLambertMaterial({ color: '#4d484a', side: THREE.DoubleSide })))
@@ -215,21 +255,56 @@ export function creaOlimpico(canvas, { leggero }) {
     traverso(r, y - N.alzata, 0.55, r, y, 0.75, 0.3, 0.4); traverso(r, y - N.alzata, 1.25, r + N.pedata, y - N.alzata, 0.9, 0.4, 0.55)
   }
   traverso(94.8, P.pavimentoTunnel(99), 1, N.fondo, P.pavimentoTunnel(99), 1, 0.2, 1)
-  const granaMuri = grana.clone(); granaMuri.wrapS = THREE.RepeatWrapping
-  const gallerie = dentro.geo(); gallerie.setAttribute('color', new THREE.Float32BufferAttribute(scuro, 3))
-  scene.add(new THREE.Mesh(gallerie, new THREE.MeshBasicMaterial({ map: granaMuri, vertexColors: true, side: THREE.DoubleSide })))
+  // cemento gettato fra le tavole, illuminato davvero dai neon e dalla luce che entra in cima
+  const lampade = []; for (const g of [5.45, N.g, 8.75]) for (const r of [87.6, 91, 94.4]) lampade.push([g, r])
+  const luciNeon = { value: lampade.map(([g, r]) => V(P.punto(g, r + 0.65, sopraTesta(r + 0.65) - 0.1))) }, luceBocca = { value: V(P.punto(N.g, 83.2, 16.2)) }
+  const galleria = dipinta => {
+    const m = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }); m.customProgramCacheKey = () => 'galleria' + dipinta
+    m.onBeforeCompile = sh => {
+      sh.uniforms.uLuci = luciNeon; sh.uniforms.uBocca = luceBocca
+      sh.vertexShader = 'varying vec3 vLuogo;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvLuogo = position;')
+      sh.fragmentShader = `varying vec3 vLuogo; uniform vec3 uLuci[9], uBocca; ${RUMORE}\n` + sh.fragmentShader.replace('#include <color_fragment>', `
+        vec3 L = vLuogo, n = normalize(cross(dFdx(L), dFdy(L))); if (dot(n, cameraPosition - L) < 0.) n = -n;
+        float r = length(L.xz - vec2(0., ${P.CENTRO.toFixed(3)})), ang = atan(L.x, -(L.z - ${P.CENTRO.toFixed(3)})), dv = distance(L, cameraPosition), presso = 1. - smoothstep(5., 16., dv);
+        float su = smoothstep(.5, .8, n.y), volta = smoothstep(.3, .6, -n.y), muro = 1. - max(su, volta);
+        float macchie = nube(L*.6)*.55 + nube(L*2.3 + 5.)*.3 + nube(L*7.)*.15, fine_ = mix(.5, nube(L*60.)*.6 + nube(L*150.)*.4, presso);
+        vec3 c = ${dipinta ? 'vColor.rgb' : 'mix(vec3(.3, .285, .27), vec3(.52, .5, .475), smoothstep(.25, .78, macchie*.75 + fine_*.27))'};
+        float dav = ${dipinta ? '1.' : '0.'}, lungo = mix(r, ang*88., volta), alto = mix(L.y, r, volta), liscio = max(muro, volta);
+        // tavole del getto, giunti fra i pannelli, fori dei tiranti
+        float tav = alto/.21, id = floor(tav), bordo = abs(fract(tav) - .5); c *= 1. + liscio*(1. - dav*.8)*((caso3(vec3(id, floor(lungo/2.4), 3.)) - .5)*.2 - .24*smoothstep(.455, .49, bordo)*mix(.4, 1., presso));
+        vec2 pan = vec2(lungo/2.4, alto/1.26), fp = abs(fract(pan) - .5); float giunto = max(smoothstep(.494, .497, fp.x), smoothstep(.49, .495, fp.y)); c *= 1. - .5*liscio*giunto*(1. - dav*.5);
+        vec2 foro = (abs(fract(pan) - .5) - vec2(.28, .22))*vec2(2.4, 1.26); c *= 1. - .6*liscio*(1. - dav)*smoothstep(.03, .022, length(foro));
+        // colature di umido, sporco al passaggio, gradini consumati al centro delle rampe
+        float cola = smoothstep(.55, .82, nube(vec3(lungo*3.2, L.y*.45, 2.)))*muro; c *= 1. - .34*cola;
+        float consumo = su*smoothstep(.3, .75, nube(vec3(ang*88.*1.3, 1., 4.))*.6 + nube(L*3.)*.4); c *= 1. + .22*consumo;
+        c *= 1. - .5*su*smoothstep(.72, .8, nube(L*9.))*presso; c = mix(c, vec3(.5, .48, .45), .5*presso*su*step(.997, caso3(floor(L*26.))));
+        ${dipinta ? 'float scrosta = smoothstep(.7, .76, nube(L*5.)*.6 + nube(L*19.)*.4); c = mix(c, vec3(.36, .34, .32), scrosta*.85); c *= .82 + .3*macchie; c *= 1. - .3*smoothstep(.55, .8, nube(vec3(lungo*2., L.y*5., 9.)));' : ''}
+        // spigolo del gradino chiaro in alto, scuro nella piega
+        float passo_ = fract((r - ${N.cima.toFixed(2)})/${N.pedata.toFixed(2)}), dentroScala = step(${N.cima.toFixed(2)}, r)*step(r, ${(N.cima + N.gradini * N.pedata).toFixed(2)});
+        c *= 1. - .5*dentroScala*su*smoothstep(.3, 0., passo_); c *= 1. + .35*dentroScala*su*smoothstep(.9, .99, passo_);
+        vec3 luce = vec3(.075, .07, .068)*(.7 + .3*n.y);
+        for (int i = 0; i < 9; i++) { vec3 d = uLuci[i] - L; float q = dot(d, d); luce += vec3(1., .85, .64)*(max(0., dot(n, d)/sqrt(q))*.9 + .1)*1.05/(1. + q*.62); }
+        vec3 b = uBocca - L; float q = length(b); luce += vec3(1., .9, .76)*(max(0., dot(n, b)/q)*.75 + .25)*exp(-q/4.2)*1.5;
+        float lato = min(abs(ang*57.296 - ${N.g0.toFixed(2)}), abs(ang*57.296 - ${N.g1.toFixed(2)}))*1.54; luce *= mix(1., .55 + .45*smoothstep(0., .7, lato), max(su, volta));
+        diffuseColor.rgb = c*luce*(.94 + .12*fine_);`)
+    }
+    return m
+  }
+  const gallerie = dentro.geo(); gallerie.setAttribute('color', new THREE.Float32BufferAttribute(scuro, 3)); scene.add(new THREE.Mesh(gallerie, galleria(false)))
   // fascia dipinta, scritte sui muri, corrimano e neon
   const fascia = new Quadri(), coloriFascia = [], lungo = (g, r0, r1, su0, su1, colore, verso) => {
     for (let r = r0, e; r < r1 - 0.01; r = e) {
       e = Math.min(r + 0.6, r1, r < N.cima - 0.01 ? N.cima : r1); const h = r => 14.5 - Math.max(0, Math.min(r - N.cima, N.gradini * N.pedata)) * (N.alzata / N.pedata), q = g + verso * 0.012
       fascia.add(P.punto(q, r, h(r) + su0), P.punto(q, e, h(e) + su0), P.punto(q, e, h(e) + su1), P.punto(q, r, h(r) + su1))
-      for (const x of [r, e, e, r]) { const c = new THREE.Color(colore).multiplyScalar(Math.min(1, ombra(x) * 1.5)); coloriFascia.push(c.r, c.g, c.b) }
+      for (const x of [r, e, e, r]) { const c = new THREE.Color(colore); coloriFascia.push(c.r, c.g, c.b) }
     }
   }
   for (const [g, v] of [[N.g0, 1], [N.g1, -1]]) { lungo(g, 83, 98, 0.98, 1.16, '#fab906', v); lungo(g, 83, 98, 0.1, 0.98, '#95172e', v); lungo(g, 84.6, 97, 1.0, 1.05, '#e8e2dc', v * 6) }
   const gf = fascia.geo(); gf.setAttribute('color', new THREE.Float32BufferAttribute(coloriFascia, 3))
-  scene.add(new THREE.Mesh(gf, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })))
-  const neon = new Quadri(); for (const g of [5.45, N.g, 8.75]) for (const r of [87.6, 91, 94.4]) { const h = 1.3, y = r => sopraTesta(r) - 0.06; neon.add(P.punto(g - 0.05, r, y(r)), P.punto(g + 0.05, r, y(r)), P.punto(g + 0.05, r + h, y(r + h)), P.punto(g - 0.05, r + h, y(r + h))) }
+  scene.add(new THREE.Mesh(gf, galleria(true)))
+  const neon = new Quadri(), plafoni = new Quadri(), listello = (q, g, r, h, l, giu) => { const y = r => sopraTesta(r) - giu; q.add(P.punto(g - l, r, y(r)), P.punto(g + l, r, y(r)), P.punto(g + l, r + h, y(r + h)), P.punto(g - l, r + h, y(r + h))) }
+  for (const [g, r] of lampade) { listello(plafoni, g, r - 0.06, 1.42, 0.12, 0.04); listello(neon, g - 0.045, r, 1.3, 0.022, 0.07); listello(neon, g + 0.045, r, 1.3, 0.022, 0.07) }
+  scene.add(new THREE.Mesh(plafoni.geo(), new THREE.MeshBasicMaterial({ color: '#8d857a', side: THREE.DoubleSide })))
   // tubolari di ferro: due file dividono le tre rampe, un corrimano per parete
   const tubi = [], tubo = (a, b, s = 0.027) => { const A = V(a), B = V(b), d = B.clone().sub(A); tubi.push(new THREE.CylinderGeometry(s, s, d.length(), 8, 6, true).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())).translate((A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2)) }
   const scende = r => 14.5 - Math.max(0, Math.min(r - N.cima, 9.6)) * (N.alzata / N.pedata), tratti = [83.1, N.cima, 94.8, 98.4]
@@ -240,7 +315,7 @@ export function creaOlimpico(canvas, { leggero }) {
   { const g = mergeGeometries(tubi), p = g.attributes.position, n = g.attributes.normal, c = []; for (let i = 0; i < p.count; i++) { const o = Math.min(1.15, ombra(Math.hypot(p.getX(i), p.getZ(i) - P.CENTRO)) * 1.3) * (0.55 + 0.4 * Math.max(0, n.getY(i)) + 0.25 * Math.abs(n.getX(i))); c.push(o * 0.8, o * 0.83, o * 0.88) } g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); scene.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true }))) }
   scene.add(new THREE.Mesh(neon.geo(), new THREE.MeshBasicMaterial({ color: '#ffe9c4', side: THREE.DoubleSide, toneMapped: false })))
   const scritta = (g, r, y, w, h, verso, testo, px) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.75, map: tela(1024, Math.round((1024 * h) / w), (x, W, H) => { x.fillStyle = '#e9ddd0'; x.font = `${px}px "Russo One"`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(testo, W / 2, H / 2) }) }))
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.75, map: tela(1024, Math.round((1024 * h) / w), (x, W, H) => { x.fillStyle = '#e9ddd0'; x.font = `${px}px "Russo One"`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(testo, W / 2, H / 2); x.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 900; i++) { x.globalAlpha = caso() * 0.8; x.beginPath(); x.arc(caso() * W, caso() * H, caso() ** 4 * 9 + 0.6, 0, 7); x.fill() } }) }))
     m.position.set(...P.punto(g + verso * 0.02, r, y)); m.rotation.y = -g / 57.296 - verso * Math.PI / 2; m.rotateZ(-verso * 0.515); scene.add(m)
   }
   scritta(N.g0, 92.4, 12.95, 4.2, 0.78, 1, 'CURVA SUD', 160); scritta(N.g1, 91.4, 13.5, 4.6, 0.84, -1, 'SETTORE 19', 150)
@@ -269,6 +344,18 @@ export function creaOlimpico(canvas, { leggero }) {
   scene.add(new THREE.Mesh(bordi.geo(), new THREE.MeshLambertMaterial({ color: '#d9a313', side: THREE.DoubleSide })))
 
   // ---------- campo e pista ----------
+  // fili d'erba e taglio del prato quando si e' vicini, grana del telo blu sulla pista
+  const erba = m => {
+    m.onBeforeCompile = sh => {
+      sh.vertexShader = 'varying vec3 vLuogo;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvLuogo = (modelMatrix*vec4(position, 1.)).xyz;')
+      sh.fragmentShader = `varying vec3 vLuogo; float c2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7)))*43758.5453); } float n2(vec2 x){ vec2 i = floor(x), f = fract(x); f = f*f*(3. - 2.*f); return mix(mix(c2(i), c2(i + vec2(1,0)), f.x), mix(c2(i + vec2(0,1)), c2(i + vec2(1,1)), f.x), f.y); }\n` + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+        vec2 E = vLuogo.xz; float dv = length(vViewPosition), vic = 1. - smoothstep(6., 45., dv), verde = smoothstep(1.05, 1.5, diffuseColor.g/max(.001, diffuseColor.b));
+        float fili = n2(vec2(E.x*70., E.y*22.))*.6 + n2(vec2(E.x*31. + 5., E.y*48.))*.4, usura = n2(E*.35)*.6 + n2(E*1.7)*.4;
+        diffuseColor.rgb *= mix(1., .62 + .78*fili, vic*mix(.35, 1., verde)) * (.8 + .4*usura);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb*vec3(1.25, 1.05, .7), verde*smoothstep(.55, .85, usura)*.4);`)
+    }
+    return m
+  }
   const M = 6, prato = tela(200 * M, 240 * M, (x, w, h) => {
     x.fillStyle = '#26402c'; x.fillRect(0, 0, w, h); x.translate(w / 2, h / 2); x.scale(M, M)
     const pista = r => { x.beginPath(); x.arc(0, 42.2, r, 0, Math.PI); x.arc(0, -42.2, r, Math.PI, 0); x.closePath() }
@@ -284,7 +371,7 @@ export function creaOlimpico(canvas, { leggero }) {
       x.beginPath(); x.arc(0, s * 41.5, 9.15, s > 0 ? -2.5 : 0.64, s > 0 ? -0.64 : 2.5); x.stroke()
     }
   })
-  const terra = new THREE.Mesh(new THREE.PlaneGeometry(200, 240), new THREE.MeshLambertMaterial({ map: prato }))
+  const terra = new THREE.Mesh(new THREE.PlaneGeometry(200, 240), erba(new THREE.MeshLambertMaterial({ map: prato })))
   terra.rotation.x = -Math.PI / 2; scene.add(terra)
   // il telo tondo che si stende a centrocampo prima della partita, dritto per chi guarda dalla Sud
   const teloCentro = new THREE.Mesh(new THREE.CircleGeometry(9.35, 72), new THREE.MeshLambertMaterial({ map: carica('centrocampo.webp') }))
@@ -299,12 +386,17 @@ export function creaOlimpico(canvas, { leggero }) {
     tetto.add(P.suAnello(a, 110, 33.2), P.suAnello(b, 110, 33.2), P.suAnello(b, 65, 36.5), P.suAnello(a, 65, 36.5))
     traliccio.add(P.suAnello(a, 110, 31.4), P.suAnello(b, 110, 31.4), P.suAnello(b, 110, 37), P.suAnello(a, 110, 37))
   }
-  const membrana = tela(64, 256, (x, w, h) => {
-    const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#d8ccc4'); g.addColorStop(1, '#7a6b6c')
-    x.fillStyle = g; x.fillRect(0, 0, w, h); x.fillStyle = 'rgba(50,34,40,.75)'; x.fillRect(0, 0, 3, h); x.fillStyle = 'rgba(50,34,40,.3)'; x.fillRect(32, 0, 2, h)
-    for (const y of [2, 90, 170]) x.fillRect(0, y, w, 3)
+  // membrana tesa fra le costole, illuminata da sotto: spicchi gonfi e travi in ombra
+  const membrana = tela(256, 1024, (x, w, h) => {
+    const d = x.createImageData(w, h), a = d.data
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const u = i / w, v = j / h, sp = (v * 9) % 1, gonfio = Math.pow(Math.sin(Math.PI * Math.min(1, Math.max(0, (u - 0.05) / 0.9))), 0.55) * (0.55 + 0.45 * Math.pow(Math.sin(Math.PI * sp), 0.5)), trave = u < 0.05 || u > 0.955, traversa = sp < 0.035
+      const l = (trave ? 52 + 40 * (u < 0.05 ? u / 0.05 : 1) : traversa ? 78 : 70 + 150 * gonfio * (0.55 + 0.45 * (1 - v))) * (0.96 + caso() * 0.06), k = (j * w + i) * 4
+      a[k] = l * 1.02; a[k + 1] = l * 0.965; a[k + 2] = l * 0.93; a[k + 3] = 255
+    }
+    x.putImageData(d, 0, 0)
   })
-  scene.add(new THREE.Mesh(tetto.geo(), new THREE.MeshBasicMaterial({ map: membrana, color: '#a3969a', side: THREE.DoubleSide })))
+  scene.add(new THREE.Mesh(tetto.geo(), new THREE.MeshBasicMaterial({ map: membrana, color: '#a89ca0', side: THREE.DoubleSide })))
   const reticolo = tela(128, 128, (x, w, h) => { x.strokeStyle = '#d9d2cf'; x.lineWidth = 7; x.strokeRect(-4, 4, w + 8, h - 8); x.beginPath(); x.moveTo(0, h); x.lineTo(w / 2, 0); x.lineTo(w, h); x.stroke() })
   scene.add(new THREE.Mesh(traliccio.geo(), new THREE.MeshBasicMaterial({ map: reticolo, color: '#94888b', alphaTest: 0.4, side: THREE.DoubleSide })))
   const alone = tela(128, 128, (x, w) => { const g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, '#fff'); g.addColorStop(0.18, 'rgba(255,248,230,.85)'); g.addColorStop(0.45, 'rgba(255,225,180,.16)'); g.addColorStop(1, 'rgba(255,220,170,0)'); x.fillStyle = g; x.fillRect(0, 0, w, w) })
@@ -342,40 +434,22 @@ export function creaOlimpico(canvas, { leggero }) {
         float dc = length(vViewPosition);
         float ombra = 1. - smoothstep(4., 24., dc);
         float bordo = pow(1. - abs(dot(normalize(normal), normalize(vViewPosition))), 5.);
-        outgoingLight *= mix(1., .1, ombra);
-        outgoingLight += mix(vec3(.95,.24,.08), vec3(1.,.6,.2), clamp(normal.y,0.,1.)) * bordo * ombra * smoothstep(.8, 6., dc) * (.35 + .65*clamp(normal.y+.35,0.,1.));
+        outgoingLight *= mix(1., .45, ombra);
+        outgoingLight += mix(vec3(.95,.24,.08), vec3(1.,.6,.2), clamp(normal.y,0.,1.)) * bordo * ombra * .45 * smoothstep(.8, 6., dc) * (.35 + .65*clamp(normal.y+.35,0.,1.));
         #include <opaque_fragment>`)
     }
     return m
   }
   const pezzo = (g, f) => { const n = g.index ? g.toNonIndexed() : g; f(n); return n }
   const cil = (a, b, h, s, f, k = 1) => pezzo(new THREE.CylinderGeometry(a, b, h, s, k), f)
-  const lati = leggero ? 6 : 9
-  // busto tornito, schiacciato come un giubbotto; gambe e braccia separate
-  const busto = pezzo(new THREE.LatheGeometry([[0.01, 0.74], [0.17, 0.75], [0.185, 0.86], [0.17, 1.02], [0.2, 1.22], [0.215, 1.33], [0.17, 1.41], [0.075, 1.46], [0.06, 1.52]].map(p => new THREE.Vector2(...p)), lati), g => g.scale(1.08, 1, 0.68))
-  const gamba = x => cil(0.085, 0.062, 0.78, 5, g => g.rotateZ(x * 0.05).translate(x * 0.095, 0.39, 0))
-  const arto = (x0, y0, z0, x1, y1, z1, r0, r1) => {
-    const a = new THREE.Vector3(x0, y0, z0), b = new THREE.Vector3(x1, y1, z1), d = b.clone().sub(a), g = new THREE.CylinderGeometry(r1, r0, d.length(), 5, 1).toNonIndexed()
-    return g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)
-  }
-  const arti = {
-    giu: x => [arto(x * 0.215, 1.34, 0, x * 0.29, 1.07, 0.02, 0.062, 0.052), arto(x * 0.29, 1.08, 0.02, x * 0.2, 0.9, 0.2, 0.052, 0.042)],
-    su: x => [arto(x * 0.2, 1.33, 0, x * 0.36, 1.54, 0.08, 0.062, 0.052), arto(x * 0.36, 1.52, 0.08, x * 0.29, 1.82, 0.12, 0.052, 0.042)],
-    pugno: x => [arto(x * 0.2, 1.33, 0, x * 0.3, 1.6, 0.05, 0.062, 0.052), arto(x * 0.3, 1.58, 0.05, x * 0.27, 1.92, 0.1, 0.052, 0.042)],
-  }
-  const pose = [[arti.giu, arti.giu, []], [arti.su, arti.su, [[0.285, 1.87, 0.12], [-0.285, 1.87, 0.12]]], [arti.pugno, arti.giu, [[0.265, 1.97, 0.1]]]]
-  const corpi = pose.map(([d, s]) => mergeGeometries([busto, gamba(1), gamba(-1), ...d(1), ...s(-1)]))
   const sfera = (r, d, f) => pezzo(new THREE.IcosahedronGeometry(r, d), f)
-  const teste = pose.map(([, , mani]) => mergeGeometries([sfera(0.1, leggero ? 1 : 2, g => g.scale(0.82, 1.16, 0.96).translate(0, 1.61, 0.012)), ...mani.map(m => sfera(0.052, 0, g => g.scale(0.8, 1.15, 0.8).translate(...m)))]))
-  const chioma = pezzo(new THREE.SphereGeometry(0.119, lati + 1, 5, 0, 6.3, 0, 1.62), g => g.scale(0.9, 1.2, 1.08).rotateX(-0.42).translate(0, 1.625, -0.014))
-  const sciarpa = mergeGeometries([pezzo(new THREE.TorusGeometry(0.1, 0.042, 6, lati + 2), g => g.rotateX(Math.PI / 2 + 0.15).translate(0, 1.47, 0.015)), pezzo(new THREE.BoxGeometry(0.095, 0.4, 0.03), g => g.rotateX(-0.06).translate(0.05, 1.25, 0.15))])
   const lontano = mergeGeometries([cil(0.21, 0.12, 1.3, 5, g => g.scale(1.1, 1, 0.65).translate(0, 0.68, 0)), cil(0.06, 0.21, 0.13, 5, g => g.scale(1.1, 1, 0.65).translate(0, 1.395, 0))])
   const testina = sfera(0.125, 0, g => g.scale(0.86, 1.15, 0.95).translate(0, 1.6, 0))
 
   const postoNoi = P.NOI.scalaSopra + (0.98 / P.raggio(61)) * 57.296
   const daScala = (g, f) => ((g - (f < 40 ? P.NOI.scalaSotto : P.NOI.scalaSopra)) * P.raggio(f)) / 57.296 // metri dalla nostra scala
   // posti lasciati al gruppo, e un po' d'aria dove la camera si abbassa sui gradini o sul seggiolino
-  const riservato = (g, f) => { const m = daScala(g, f); return nostri.occupato(g, f) || (f === 60 && Math.abs(m - 0.98) < 0.62) || (f > 54 && f < 61 && Math.abs(m) < 3.1) || (f > 32 && f < 39 && Math.abs(g - 12.65) < 1.75) }
+  const riservato = (g, f) => { const m = daScala(g, f); return nostri.occupato(g, f) || (f === 60 && Math.abs(m - 0.98) < 0.62) || (f > 54 && f < 61 && Math.abs(m) < 3.1) }
   const vicini = [], lontani = [], vuoti = [], limite = leggero ? [3.5, 15.5] : [-1, 18.5]
   const passo = leggero ? 0.54 : 0.5
   for (const f of file) {
@@ -400,16 +474,40 @@ export function creaOlimpico(canvas, { leggero }) {
     }
   }
   const persona = ([g, f]) => ({ p: P.punto(g, P.raggio(f) + 0.33 + caso() * 0.12, P.quota(f)), a: Math.PI - g / 57.296 + (caso() - 0.5) * 0.7, s: 0.93 + caso() * 0.11, l: 0.95 + caso() * 0.25, b: `${f < 20 ? 0 : f < 40 ? 1 : f < 62 ? 2 : 3} ${Math.floor((g + 1) / 10)}` })
-  const gente = vicini.map(persona)
-  // chi sale con noi nella scalinata interna, in controluce
+  const gente = vicini.map(persona), metri = vicini.map(([g, f]) => Math.abs(daScala(g, f)))
+  // chi sale con noi nella scalinata interna
   const salgono = [[5.2, 86.2], [8.9, 87.2], [7.75, 85.7], [5.75, 89.4], [8.4, 90.6], [6.6, 87.4]].map(([g, r]) => ({ p: P.punto(g, r, P.pavimentoTunnel(Math.floor((r - N.cima) / N.pedata + 1) * N.pedata + N.cima - 0.001)), a: Math.PI - g / 57.296, s: 0.96 + caso() * 0.08, l: 1.05, b: 'dentro' }))
   // niente braccia alzate subito davanti ai nostri occhi
   const davanti = ([g, f]) => (f > 55 && f < 62 && Math.abs(g - postoNoi) * 1.55 < 2.4) || (f > 28 && f < 39 && Math.abs(g - N.g) < 4)
-  const inPosa = [0, 1, 2].map(k => gente.filter((_, i) => (davanti(vicini[i]) ? 0 : [0, 1, 0, 2, 0][i % 5]) === k))
-  inPosa.forEach((g, k) => { metti(corpi[k], g, GIACCHE); metti(teste[k], g, PELLE) })
-  salgono.forEach((e, i) => { const k = i % 3 === 1 ? 2 : 0; metti(corpi[k], [e], ['#15161c', '#7b1a2a', '#24262e']); metti(teste[k], [e], PELLE) }); metti(chioma, salgono, CAPELLI); metti(sciarpa, salgono, ['#95172e', '#d99a08'])
-  metti(chioma, gente, CAPELLI)
-  metti(sciarpa, gente.filter(() => caso() < 0.55), ['#7b1a2a', '#95172e', '#fab906', '#d99a08', '#fff6e6'])
+  const posaDi = i => (davanti(vicini[i]) ? 0 : [0, 1, 0, 2, 0][i % 5]), NOMI = ['giu', 'su', 'pugno']
+  // ognuno cambia dettaglio con la distanza (v scolpito, m medio, l leggero, z sagoma) e chi e' fuori inquadratura non si disegna
+  const LIVELLI = ['v', 'm', 'l', 'z'], ABITI = ['#15161c', '#101014', '#1b1d26', '#24262e', '#2c2f3a', '#1d2536', '#3a3d45', '#5f1524', '#6d1a2a', '#7b1a2a', '#4c4a48', '#8f8a82', '#b9790c']
+  let schiera = null
+  caricaModelli(`${base}modelli/folla${leggero ? '-tel' : ''}.bin`).then(forme => {
+    const stoffa = vestiFolla(tempo, salto)
+    { const g = mergeGeometries([lontano, testina]), n = lontano.attributes.position.count, p = g.attributes.position, z = new Float32Array(p.count); for (let i = 0; i < p.count; i++) z[i] = i >= n ? (p.getY(i) > 1.62 ? 4 : 1) : p.getY(i) < 0.75 ? 2 : 0
+      g.setAttribute('zona', new THREE.BufferAttribute(z, 1)); g.scale(1 / SCALA, 1 / SCALA, 1 / SCALA); for (const n of NOMI) forme['z' + n] = g }
+    const quanti = [0, 0, 0], chi = gente.map((e, i) => {
+      tmp.position.set(...e.p); tmp.rotation.set(0, e.a, 0); tmp.scale.set(e.s * e.l, e.s, e.s * e.l).multiplyScalar(SCALA); tmp.updateMatrix(); const k = posaDi(i); quanti[k]++
+      return { k, m: tmp.matrix.toArray(), c: new THREE.Color(scegli(ABITI)).toArray(), x: e.p[0], y: e.p[1] + 1, z: e.p[2] }
+    })
+    const reti = NOMI.map((n, k) => LIVELLI.map(l => { const m = new THREE.InstancedMesh(forme[l + n], stoffa, quanti[k]); m.setColorAt(0, col); m.count = 0; m.frustumCulled = false; m.castShadow = m.receiveShadow = l === 'v' || l === 'm'; scene.add(m); return m }))
+    schiera = { chi, reti }
+    const penombra = vestiFolla(tempo, salto, 0.3)
+    salgono.forEach((e, i) => { const m = new THREE.InstancedMesh(forme['v' + NOMI[i % 3 === 1 ? 2 : 0]], penombra, 1); tmp.position.set(...e.p); tmp.rotation.set(0, e.a, 0); tmp.scale.setScalar(e.s * SCALA); tmp.updateMatrix(); m.setMatrixAt(0, tmp.matrix); m.setColorAt(0, col.set(['#15161c', '#7b1a2a', '#24262e'][i % 3])); m.frustumCulled = false; m.userData.dentro = true; scene.add(m); interni.push(m) }); api.sporca()
+  }).catch(e => console.warn('modelli della gente non arrivati', e))
+  const interni = [], SOGLIE = (leggero ? [2.2, 5.5, 13] : [3.6, 9, 20]).map(d => d * d), tronco = new THREE.Frustum(), pv = new THREE.Matrix4(), palla = new THREE.Sphere(new THREE.Vector3(), 1.4), ultimaVista = new THREE.Matrix4()
+  const dettaglio = () => {
+    if (!schiera) return
+    camera.updateMatrixWorld(); pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); if (pv.equals(ultimaVista)) return
+    ultimaVista.copy(pv); tronco.setFromProjectionMatrix(pv); const { x, y, z } = camera.position, { chi, reti } = schiera
+    for (const r of reti) for (const m of r) m.count = 0
+    for (const u of chi) {
+      const d = (u.x - x) ** 2 + (u.y - y) ** 2 + (u.z - z) ** 2; palla.center.set(u.x, u.y, u.z); palla.radius = d < 60 ? 3 : 1.3; if (!tronco.intersectsSphere(palla)) continue
+      const m = reti[u.k][d < SOGLIE[0] ? 0 : d < SOGLIE[1] ? 1 : d < SOGLIE[2] ? 2 : 3], i = m.count++; m.instanceMatrix.array.set(u.m, i * 16); m.instanceColor.array.set(u.c, i * 3)
+    }
+    for (const r of reti) for (const m of r) { m.visible = m.count > 0; if (m.count) for (const a of [m.instanceMatrix, m.instanceColor]) { a.clearUpdateRanges(); a.addUpdateRange(0, m.count * a.itemSize); a.needsUpdate = true } }
+  }
   const laggiu = lontani.map(persona)
   metti(lontano, laggiu, GIACCHE); metti(testina, laggiu, [...PELLE, ...CAPELLI])
   // seggiolini azzurri nella zona che attraversiamo
@@ -418,7 +516,7 @@ export function creaOlimpico(canvas, { leggero }) {
   for (const [elenco, forma] of [[posti.filter(accanto), seggiolino(leggero ? 6 : 8, leggero ? 10 : 14)], [posti.filter(p => !accanto(p)), seggiolino(2, 5, false)]]) {
     const sedie = new THREE.InstancedMesh(forma, plastica, elenco.length)
     elenco.forEach(([g, f], i) => { tmp.position.set(...P.punto(g, P.raggio(f) + 0.5, P.quota(f))); tmp.rotation.set(0, Math.PI - g / 57.296, 0); tmp.scale.setScalar(1); tmp.updateMatrix(); sedie.setMatrixAt(i, tmp.matrix) })
-    sedie.frustumCulled = false; scene.add(sedie)
+    sedie.frustumCulled = false; sedie.castShadow = sedie.receiveShadow = accanto(elenco[0]); scene.add(sedie)
   }
 
   // resto dello stadio: una fila di sagome per ogni gradone
@@ -525,7 +623,7 @@ export function creaOlimpico(canvas, { leggero }) {
   })
   for (const [tipo, g, f, w, prop] of [['lupetto', 3.4, 19, 3, 1.5], ['asrGiallo', 12.6, 15, 2.6, 1.05], ['spqr', -4.4, 26, 2.9, 1.5], ['ago', 16.4, 29, 2.9, 1.5], ['asrRosso', -15.5, 17, 2.7, 1.05], ['lupetto', 20, 49, 3.1, 1.5], ['asrGiallo', -13, 50, 2.7, 1.05], ['spqr', 26.5, 60, 3, 1.5], ['ago', -27, 47, 3, 1.5], ['asrRosso', 14.6, 53, 2.6, 1.05]]) bandiere.push(bandiera(g, f, tipo, w, w + 2.1, prop, 0.42))
   // Mancini sulla pista, sotto la Sud, con la bandiera del topo
-  const mancini = nostri.omino({ pelle: '#d3a27f', capelli: '#2a1c14', barba: true, canta: true, maglia: '#a5182e', corti: '#eeeae6', calze: '#17171b', scarpe: '#d7e02a', mani: [new THREE.Vector3(0.05, 1.36, 0.33), new THREE.Vector3(-0.03, 1.08, 0.31)] })
+  const mancini = nostri.omino({ pelle: '#d3a27f', capelli: '#2a1c14', barba: true, canta: true, maglia: '#a5182e', corti: '#eeeae6', calze: '#17171b', scarpe: '#d7e02a', posa: 'asta' })
   mancini.position.set(-14, 0, 83.5); scene.add(mancini)
   { const nome = tela(300, 340, (x, w) => { x.fillStyle = '#f7ead0'; x.textAlign = 'center'; x.font = '46px "Russo One"'; x.fillText('MANCINI', w / 2, 60, 280); x.font = '230px "Russo One"'; x.fillText('23', w / 2, 266) }), m = new THREE.Mesh(new THREE.CylinderGeometry(0.212, 0.196, 0.42, 14, 1, true, Math.PI - 0.95, 1.9).scale(1.12, 1, 0.76), new THREE.MeshLambertMaterial({ map: nome, transparent: true, emissive: '#ffffff', emissiveMap: nome, emissiveIntensity: 0.2 })); m.position.y = 1.19; mancini.add(m) }
   // la bandiera vera, ritagliata dalla foto fornita dal gruppo
@@ -557,34 +655,54 @@ export function creaOlimpico(canvas, { leggero }) {
     s.position.set(...P.punto(g, P.raggio(f) + 0.2, P.quota(f) + 2.3)); s.userData.f = caso() * 9; scene.add(s); torce.push(s)
   }
 
+  // finale: si abbassano le luci e si accendono i telefoni in tutto lo stadio
+  const lucine = [], quando = []
+  for (const f of file) for (let k = 1; k < giro.length; k++) for (let j = 0; j < 3; j++) {
+    const a = giro[k - 1], b = giro[k]; if (caso() > (leggero ? 0.22 : 0.34)) continue
+    if (a.zona === 'nord' && f > 50 && Math.abs(a.g) < P.tabellone(f) + 2) continue
+    if (a.zona === 'sud' && (!P.libero(a.g, f) || Math.hypot((a.g - P.NOI.scalaSopra) * 1.6, (f - 63) * 0.7) < 5)) continue
+    const r = P.raggio(f) + 0.3, y = P.quota(f) + 1.7 + caso() * 0.35, pa = P.suAnello(a, r, y), pb = P.suAnello(b, r, y), u = caso()
+    lucine.push(pa[0] + (pb[0] - pa[0]) * u, y, pa[2] + (pb[2] - pa[2]) * u); quando.push(caso())
+  }
+  const telefoni = new THREE.Points(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uT: tempo, uK: { value: 0 }, uH: { value: 800 } },
+    vertexShader: 'uniform float uT, uK, uH; attribute float quando; varying float vL; void main(){ vec3 p = position; p.x += sin(uT*1.1 + quando*3.)*.12; vec4 m = modelViewMatrix*vec4(p, 1.); vL = smoothstep(quando*.75, quando*.75 + .25, uK) * (.72 + .28*sin(uT*2.3 + quando*80.)); gl_Position = projectionMatrix*m; gl_PointSize = clamp(uH*.26/-m.z, 1.5, 13.) * step(.01, vL); }',
+    fragmentShader: 'varying float vL; void main(){ float d = length(gl_PointCoord - .5)*2.; float a = pow(max(0., 1. - d), 3.) + smoothstep(.34, .16, d); gl_FragColor = vec4(vec3(1., .96, .88)*a*vL, 1.); }',
+  }))
+  telefoni.geometry.setAttribute('position', new THREE.Float32BufferAttribute(lucine, 3)); telefoni.geometry.setAttribute('quando', new THREE.Float32BufferAttribute(quando, 1)); telefoni.frustumCulled = false; telefoni.visible = false; scene.add(telefoni)
+
   // la luce dello stadio in fondo alla scalinata: si spegne quando ci arrivi
   const luce = new THREE.Sprite(new THREE.SpriteMaterial({ map: fiamma, color: '#ffc890', transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, fog: false }))
   luce.position.set(...P.punto(N.g, 82.9, 15.9)); luce.scale.set(15, 8, 1); scene.add(luce)
-  for (const g of [nostri.gruppo, nostri.parete]) g.traverse(m => m.userData.azione && toccabili.push(m))
-  const raggio = new THREE.Raycaster(), mirino = new THREE.Vector2(); let fovBase = 60
+  nostri.gruppo.traverse(m => m.userData.azione && toccabili.push(m))
+  const raggio = new THREE.Raycaster(), mirino = new THREE.Vector2(); let fovBase = 60, giriOmbra = 0
   const api = {
     renderer, scene, camera, noi, nostri, coreo, muraleP, fovBase: () => fovBase, sporco: true, avvisa: null, sporca() { api.sporco = true; api.avvisa?.() },
-    taglia(w, h) { renderer.setSize(w, h, false); camera.aspect = w / h; fovBase = camera.fov = w / h < 0.8 ? 72 : 60; camera.updateProjectionMatrix(); },
+    taglia(w, h) { renderer.setSize(w, h, false); telefoni.material.uniforms.uH.value = renderer.domElement.height; camera.aspect = w / h; fovBase = camera.fov = w / h < 0.8 ? 72 : 60; camera.updateProjectionMatrix(); },
     zoom(k) { const f = fovBase * k; if (Math.abs(f - camera.fov) > 0.01) { camera.fov = f; camera.updateProjectionMatrix() } },
     // cosa c'e' sotto il dito o il puntatore (coordinate da -1 a 1)
     tocca(x, y, lontano = 9) { raggio.setFromCamera(mirino.set(x, y), camera); raggio.far = lontano; return raggio.intersectObjects(toccabili, false)[0]?.object.userData.azione },
+    // k = risoluzione; economia = ombre a quadri alterni e meno gente scolpita
+    economia() { SOGLIE.forEach((d, i) => { SOGLIE[i] = d * 0.4 }); ultimaVista.identity(); renderer.shadowMap.autoUpdate = false },
     qualita(k) { renderer.setPixelRatio(Math.min(devicePixelRatio, leggero ? 1.5 : 1.75) * k) },
-    disegna(t, fumo, foga) {
+    disegna(t, fumo, foga, buio = 0) {
       tempo.value = t; salto.value = foga
+      telefoni.visible = buio > 0.01; telefoni.material.uniforms.uK.value = buio; renderer.toneMappingExposure = 1.15 - 0.62 * buio
       const dl = camera.position.distanceTo(luce.position), dietro = Math.hypot(camera.position.x, camera.position.z - P.CENTRO) > 83
-      luce.visible = dietro && camera.position.y < 17; luce.material.opacity = 0.85 * THREE.MathUtils.smoothstep(dl, 1.5, 9)
+      luce.visible = dietro && camera.position.y < 17; for (const m of interni) m.visible = luce.visible; luce.material.opacity = 0.85 * THREE.MathUtils.smoothstep(dl, 1.5, 9)
       nostri.gruppo.visible = camera.position.distanceToSquared(nostri.gruppo.children[0].position) < 2500; if (nostri.gruppo.visible) nostri.muovi(t)
       for (const s of copribili) s.visible = coreo.k < 0.6
       for (const b of bandiere) { const u = b.userData, q = t * u.v + u.f; b.rotation.set(Math.sin(q * 2) * 0.13, u.y + Math.sin(q - 0.7) * 0.5, Math.sin(q) * u.k); b.scale.setScalar(b === delTopo ? 1 - coreo.k * 0.45 : Math.max(0.001, 1 - coreo.k * 1.6)) } // con la coreografia su, le bandiere si abbassano
-      for (const s of torce) s.scale.setScalar(4.2 + Math.sin(t * 17 + s.userData.f) * 0.5 + Math.sin(t * 29 + s.userData.f * 3) * 0.4)
+      for (const s of torce) s.scale.setScalar((1 - coreo.k * 0.85) * 4.2 + Math.sin(t * 17 + s.userData.f) * 0.5 + Math.sin(t * 29 + s.userData.f * 3) * 0.4)
       for (const s of sbuffi) {
         const u = s.userData, k = (u.f + t * u.v) % 1, [g, r, y, forza] = u.e, p = P.punto(g, r, y)
         s.position.set(p[0] + u.dx * (2 + k * 14), p[1] + 1 + k * u.sale, p[2] + u.dz * (2 + k * 8) - k * 5)
         s.scale.setScalar(2 + k * u.cresce)
         const d = s.position.distanceTo(camera.position)
-        s.material.opacity = Math.sin(Math.PI * Math.pow(k, 0.6)) * 0.95 * fumo * (1 - 0.8 * coreo.k) * forza * THREE.MathUtils.smoothstep(d, 3, 11)
+        s.material.opacity = Math.sin(Math.PI * Math.pow(k, 0.6)) * 0.95 * fumo * (1 - coreo.k) * forza * THREE.MathUtils.smoothstep(d, 3, 11)
       }
-      renderer.render(scene, camera)
+      if (renderer.shadowMap.autoUpdate) ombre(); else if (++giriOmbra % 2) { ombre(); renderer.shadowMap.needsUpdate = true }
+      dettaglio(); renderer.render(scene, camera)
     },
   }
   return api

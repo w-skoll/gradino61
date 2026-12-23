@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import * as P from './pianta.js'
 import { ADESIVI } from './scaricabili.js'
+import { SCALA, vestito, occhi, occhiali } from './persone.js'
 
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z)
 const { lerp, clamp } = THREE.MathUtils
@@ -31,16 +32,14 @@ export function seggiolino(nu, nv, staffa = true) {
 // ---------- persone ----------
 const BUSTO = [[0.8, 0.178], [0.86, 0.182], [1, 0.174], [1.16, 0.19], [1.3, 0.205], [1.39, 0.17], [1.45, 0.085], [1.52, 0.056]]
 const largoBusto = y => { for (let i = 1; i < BUSTO.length; i++) if (y <= BUSTO[i][0]) return lerp(BUSTO[i - 1][1], BUSTO[i][1], clamp((y - BUSTO[i - 1][0]) / (BUSTO[i][0] - BUSTO[i - 1][0]), 0, 1)); return 0.056 }
-const sulBusto = (a, y, fuori = 0.006) => { const r = largoBusto(y) + fuori; return v3(Math.sin(a) * r * 1.12, y, Math.cos(a) * r * 0.74) }
 const tinta = (g, c) => { const n = g.index ? g.toNonIndexed() : g, k = new THREE.Color(c), m = n.attributes.position.count, a = new Float32Array(m * 3); for (let i = 0; i < m; i++) a.set([k.r, k.g, k.b], i * 3); n.setAttribute('color', new THREE.BufferAttribute(a, 3)); n.deleteAttribute('uv'); return n }
 const palla = (r, x, y, z, sx = 1, sy = 1, sz = 1, d = 12) => new THREE.SphereGeometry(r, d, Math.ceil(d * 0.7)).scale(sx, sy, sz).translate(x, y, z)
-const osso = (a, b, r0, r1) => { const d = b.clone().sub(a), g = new THREE.CylinderGeometry(r1, r0, d.length(), 9, 1); return g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(v3(0, 1, 0), d.normalize())).translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2) }
 function nastro(punti, larghi, u0 = 0, u1 = 1) { // striscia di stoffa lungo una linea
   const n = punti.length - 1
   return foglio(n * 3, 1, (a, b) => { const t = a * n, i = Math.min(n - 1, Math.floor(t)), k = t - i; return punti[i].clone().lerp(punti[i + 1], k).addScaledVector(larghi[i].clone().lerp(larghi[i + 1], k), b - 0.5) }, (a, b) => [lerp(u0, u1, a), b])
 }
 
-export function creaNostri({ cartella, carica, sporca, tempo, leggero }) {
+export function creaNostri({ cartella, carica, sporca, tempo, modelli }) {
   const tela = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); f(x, w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.ridipingi = () => { x.clearRect(0, 0, w, h); f(x, w, h); t.needsUpdate = true; sporca() }; return t }
   const immagine = (n, poi) => { const i = new Image(); i.onload = () => poi(i); i.src = cartella + n; return i }
 
@@ -50,7 +49,7 @@ export function creaNostri({ cartella, carica, sporca, tempo, leggero }) {
   const stoffaA = lana('sciarpa-a.webp'), stoffaB = lana('sciarpa-b.webp')
   const lato = (map, side, f = x => x) => f(new THREE.MeshLambertMaterial({ map, alphaTest: 0.4, side, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.12 }))
   const mat = {
-    corpo: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), nulla: new THREE.MeshBasicMaterial({ visible: false }),
+    corpo: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide }), nulla: new THREE.MeshBasicMaterial({ visible: false }),
     A: lato(stoffaA, THREE.DoubleSide), B: lato(stoffaB, THREE.DoubleSide), Aa: lato(stoffaA, THREE.FrontSide, onda), Ba: lato(stoffaB, THREE.FrontSide, onda),
   }
   // ricami: logo.svg com'e' sul petto; sul cappellino una barra sola, mezza gialla e mezza bordeaux
@@ -67,46 +66,32 @@ export function creaNostri({ cartella, carica, sporca, tempo, leggero }) {
     x.textAlign = 'center'; x.fillStyle = '#cfc6b4'; x.strokeStyle = '#d99a08'; x.lineWidth = 7; x.beginPath(); x.arc(w / 2, 46, 36, 0, 7); x.stroke(); x.font = '34px "Russo One"'; x.fillText('61', w / 2, 58); x.font = '56px Satisfy'
     ;['Nella buona sorte e', 'nelle avversità', 'Nelle gioie e nelle', 'difficoltà', 'Se tu ci sarai...'].forEach((t, i) => x.fillText(t, w / 2, 148 + i * 66)); x.font = '78px "Russo One"'; x.fillText('IO CI SARÒ!', w / 2, 520)
   })
-  const stampa = (map, poly = -2) => new THREE.MeshLambertMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: poly, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.25 })
-  const mPetto = stampa(petto), mSchiena = stampa(schiena), mRicamo = stampa(ricamo)
-  const pezza = (a0, a1, y0, y1) => foglio(8, 4, (a, b) => sulBusto(lerp(a0, a1, a), lerp(y0, y1, b), 0.009))
-  const gPetto = pezza(0.2, 0.95, 1.24, 1.3), gSchiena = pezza(Math.PI - 0.95, Math.PI + 0.95, 0.94, 1.36)
+  const mRicamo = new THREE.MeshLambertMaterial({ map: ricamo, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, emissive: '#ffffff', emissiveMap: ricamo, emissiveIntensity: 0.18 })
 
+  // o.posa: su (sciarpa tesa), pugno, batte, giu, asta. Il corpo arriva quando i modelli sono scaricati
+  const MANI = { su: [v3(0.47, 1.92, 0.1), v3(-0.47, 1.92, 0.1)] }
   function omino(o) {
-    const G = new THREE.Group(), pelle = o.pelle, parti = [], metti = (g, c) => parti.push(tinta(g, c)), maglia = o.maglia || NERO
-    for (const s of [1, -1]) { // gambe e scarpe
-      const anca = v3(s * 0.09, 0.84, 0), ginocchio = v3(s * 0.12, 0.45, 0.02), piede = v3(s * 0.13, 0.07, -0.01)
-      const corti = o.corti, sotto = o.calze || o.jeans
-      metti(osso(anca, ginocchio, 0.1, corti ? 0.098 : 0.07), corti || o.jeans)
-      if (corti) metti(palla(0.06, ginocchio.x, 0.45, 0.02), pelle)
-      metti(osso(ginocchio, piede, corti ? 0.058 : 0.07, corti ? 0.043 : 0.058), sotto); if (o.calze) for (const y of [0.36, 0.33]) metti(new THREE.CylinderGeometry(0.0575, 0.0565, 0.014, 9).translate(s * 0.121, y, 0.013), '#f2b21b')
-      metti(palla(0.06, s * 0.135, 0.045, 0.05, 0.85, 0.75, 2, 10), o.scarpe || '#e8e4dc')
-    }
-    metti(palla(0.15, 0, 0.85, 0, 1.18, 0.6, 0.86), o.corti || o.jeans)
-    metti(new THREE.LatheGeometry(BUSTO.map(([y, r]) => new THREE.Vector2(r, y)), 18).scale(1.12, 1, 0.74), maglia)
-    metti(osso(v3(0, 1.42, 0), v3(0, 1.57, 0.012), 0.056, 0.052), pelle)
-    // braccia: spalla e mano date, il gomito si ricava
-    const mani = o.mani || [v3(0.27, 0.86, 0.1), v3(-0.27, 0.86, 0.1)]
-    mani.forEach((m, i) => {
-      const s = i ? -1 : 1, sp = v3(s * 0.2, 1.36, 0), d = m.clone().sub(sp), l = d.length(), k = Math.sqrt(Math.max(0.0001, 0.29 ** 2 - (l / 2) ** 2))
-      const piega = v3(s * 0.9, m.y > 1.4 ? -0.15 : 0, -0.55).projectOnPlane(d.clone().normalize()).normalize(), go = sp.clone().addScaledVector(d, 0.5).addScaledVector(piega, k), meta = sp.clone().lerp(go, 0.68)
-      metti(palla(0.077, sp.x, sp.y, 0), maglia); metti(osso(sp, meta, 0.074, 0.074), maglia); metti(osso(meta, go, 0.05, 0.045), pelle); metti(palla(0.046, go.x, go.y, go.z, 1, 1, 1, 8), pelle); metti(osso(go, m, 0.044, 0.032), pelle); metti(palla(0.043, m.x, m.y, m.z, 0.9, 1.15, 0.9, 9), pelle)
-    })
-    // testa
-    metti(palla(0.105, 0, 1.64, 0.008, 0.87, 1.13, 1, 18), pelle); metti(palla(0.074, 0, 1.573, 0.032, 0.95, 0.85, 1), pelle); metti(palla(0.02, 0, 1.623, 0.116, 0.75, 1.25, 1, 8), pelle)
-    for (const s of [1, -1]) { metti(palla(0.026, s * 0.092, 1.628, 0.005, 0.45, 1.1, 0.8, 8), pelle); metti(palla(0.0145, s * 0.035, 1.645, 0.0935, 1.15, 0.8, 0.6, 8), '#f1ece4'); metti(palla(0.0085, s * 0.035, 1.645, 0.1015, 1, 1, 0.6, 6), '#1a1210'); metti(new THREE.BoxGeometry(0.036, 0.008, 0.012).rotateZ(s * -0.12).translate(s * 0.037, 1.667, 0.1), o.capelli) }
-    if (o.barba) metti(palla(0.079, 0, 1.562, 0.03, 0.98, 0.78, 1), o.capelli)
-    metti(palla(0.02, 0, 1.572, o.barba ? 0.1 : 0.094, 1.2, o.canta ? 1 : 0.35, 0.7, 8), '#5a1a1c')
+    const G = new THREE.Group(), parti = [], metti = (g, c) => parti.push(tinta(g, c)), mani = MANI[o.posa]
+    const stoffa = vestito({ maglia: o.maglia || NERO, pelle: o.pelle, calzoni: o.corti || o.jeans, scarpe: o.scarpe || '#e8e4dc', capelli: o.capelli, labbra: '#a5685a', suola: '#d9d5cc', sciarpa: o.calze || o.fascia || o.pelle, bocca: '#2a0c0c' }, { barba: o.barba ? 1 : 0.22, petto: o.maglia ? null : petto, schiena: o.maglia ? null : schiena })
+    modelli.then(f => {
+      for (const nome of [o.canta && !o.fascia ? 'canta' : 'testa', o.fascia && 'fascia', 'capelli', o.corti ? 'corti' : 'calzoni', o.posa].filter(Boolean)) {
+        const m = new THREE.Mesh(f[nome], stoffa); m.scale.setScalar(SCALA); m.castShadow = m.receiveShadow = true
+        if (nome === 'capelli' && o.cappello) m.scale.set(SCALA * 0.95, SCALA * 0.985, SCALA * 0.95)
+        G.add(m)
+      }
+      if (o.occhiali) G.add(...occhiali()); else G.add(...occhi())
+      sporca()
+    }).catch(() => {})
     if (o.cappello) {
-      const g = v => (o.cappello < 0 ? v.rotateY(Math.PI) : v).rotateX(o.cappello < 0 ? 0.1 : -0.06), su = 1.668
-      const alza = geo => g(geo).translate(0, su, 0.002)
-      metti(alza(new THREE.SphereGeometry(0.121, 20, 8, 0, 6.3, 0, 1.571).scale(0.92, 1, 1.07)), '#1c1d22'); metti(alza(palla(0.011, 0, 0.12, 0, 1, 0.6, 1, 6)), '#26272d')
-      metti(alza(foglio(14, 5, (a, t) => { const k = lerp(-1.15, 1.15, a); return v3(Math.sin(k) * (0.111 + t * 0.012), 0.004 - t * t * 0.02 - Math.sin(k) ** 2 * 0.022 * t, Math.cos(k) * (0.128 + t * 0.012) + t * 0.088 * Math.cos(k * 1.2) ** 0.7) })), '#1a1b20')
+      const g = v => (o.cappello < 0 ? v.rotateY(Math.PI) : v).rotateX(o.cappello < 0 ? 0.1 : -0.06), su = 1.672
+      const alza = geo => g(geo.scale(0.885, 0.97, 0.9)).translate(0, su, -0.009)
+      metti(alza(new THREE.SphereGeometry(0.121, 28, 12, 0, 6.3, 0, 1.571).scale(0.92, 1, 1.07)), '#1c1d22'); metti(alza(palla(0.011, 0, 0.12, 0, 1, 0.6, 1, 6)), '#26272d')
+      for (let i = 0; i < 6; i++) metti(alza(new THREE.TorusGeometry(0.1215, 0.0011, 4, 14, 1.5).rotateY((i * Math.PI) / 3).scale(0.92, 1, 1.07)), '#111216') // cuciture
+      metti(alza(foglio(18, 6, (a, t) => { const k = lerp(-1.15, 1.15, a); return v3(Math.sin(k) * (0.111 + t * 0.012), 0.004 - t * t * 0.02 - Math.sin(k) ** 2 * 0.022 * t, Math.cos(k) * (0.128 + t * 0.012) + t * 0.088 * Math.cos(k * 1.2) ** 0.7) })), '#1a1b20')
       G.add(new THREE.Mesh(alza(foglio(12, 6, (a, b) => { const k = lerp(-0.66, 0.66, a), q = lerp(0.12, 0.62, b); return v3(Math.sin(k) * Math.cos(q) * 0.1135, Math.sin(q) * 0.1235, Math.cos(k) * Math.cos(q) * 0.1318) })), mRicamo))
-      if (o.cappello < 0) metti(new THREE.SphereGeometry(0.108, 14, 6, 0, 6.3, 0, 1.7).scale(0.9, 1.1, 1).rotateX(-0.35).translate(0, 1.632, -0.006), o.capelli)
-    } else metti(new THREE.SphereGeometry(0.113, 18, 8, 0, 6.3, 0, 1.62).scale(0.9, 1.16, 1.05).rotateX(-0.42).translate(0, 1.65, -0.008), o.capelli)
+    }
     const tocca = (geo, azione) => { const m = new THREE.Mesh(geo, mat.nulla); m.userData.azione = azione; G.add(m) }
-    if (!o.maglia) { G.add(new THREE.Mesh(gPetto, mPetto), new THREE.Mesh(gSchiena, mSchiena)); tocca(new THREE.BoxGeometry(0.42, 0.56, 0.28).translate(0, 1.12, 0), 'maglietta') }
+    if (!o.maglia) tocca(new THREE.BoxGeometry(0.42, 0.56, 0.28).translate(0, 1.12, 0), 'maglietta')
     if (o.cappello) tocca(new THREE.SphereGeometry(0.17).translate(0, 1.72, 0), 'cappellino')
     // sciarpa: tesa sopra la testa, al collo oppure annodata in vita
     const S = o.sciarpa
@@ -127,7 +112,8 @@ export function creaNostri({ cartella, carica, sporca, tempo, leggero }) {
       G.add(new THREE.Mesh(nastro(p, l, 0.12, 0.88), o.verso > 0 ? mat.A : mat.B))
       G.add(new THREE.Mesh(nastro([v3(0.16, 0.9, 0.13), v3(0.185, 0.74, 0.15), v3(0.19, 0.52, 0.13)], [v3(0.1, 0, -0.06), v3(0.12, 0, -0.07), v3(0.12, 0, -0.06)], 0.7, 1), mat.B)); tocca(new THREE.BoxGeometry(0.5, 0.22, 0.4).translate(0, 0.9, 0), 'sciarpa')
     }
-    G.add(new THREE.Mesh(mergeGeometries(parti), mat.corpo)); return G
+    if (parti.length) G.add(new THREE.Mesh(mergeGeometries(parti), mat.corpo))
+    G.traverse(m => { if (m.isMesh && m.material !== mat.nulla) m.castShadow = m.receiveShadow = true }); return G
   }
 
   // ---------- il gruppo al 61: [metri dalla scala, fila, sciarpa, verso, cappellino (1 dritto, -1 al contrario)] ----------
@@ -140,8 +126,8 @@ export function creaNostri({ cartella, carica, sporca, tempo, leggero }) {
   ]
   const gruppo = new THREE.Group(), persone = elenco.map(([x, f, sciarpa, verso, cappello], i) => {
     const r = P.raggio(f) + 0.34, g = P.NOI.scalaSopra + (x / r) * 57.296, su = sciarpa === 'su', pugno = !su && i % 3 === 1
-    const o = omino({ pelle: PELLE[i % 4], capelli: CAPELLI[(i * 3) % 4], jeans: JEANS[i % 4], barba: i % 3 !== 0, canta: su || pugno, sciarpa, verso, cappello, scarpe: ['#e8e4dc', '#22242a', '#8a1c30'][i % 3],
-      mani: su ? [v3(0.47, 1.9 + (i % 2) * 0.05, 0.1), v3(-0.47, 1.93, 0.1)] : pugno ? [v3(0.27, 1.86, 0.12), v3(-0.27, 0.86, 0.1)] : i % 4 === 0 ? [v3(0.05, 1.12, 0.25), v3(-0.05, 1.12, 0.26)] : null })
+    const o = omino({ pelle: PELLE[i % 4], capelli: CAPELLI[(i * 3) % 4], jeans: JEANS[i % 4], barba: i % 3 !== 0, fascia: ['#6d1626', '#15151a', '#6d1626', '#c98a08'][i % 4], occhiali: i % 4 === 1, sciarpa, verso, cappello, scarpe: ['#e8e4dc', '#22242a', '#8a1c30'][i % 3],
+      posa: su ? 'su' : pugno ? 'pugno' : i % 4 === 0 ? 'batte' : 'giu' })
     o.position.set(...P.punto(g, r, P.quota(f))); o.rotation.y = Math.PI - g / 57.296 + ((i * 37) % 10 - 5) * 0.03; const s = 0.96 + ((i * 13) % 7) * 0.013; o.scale.setScalar(s)
     o.userData = { y: P.quota(f), f: i * 1.7, k: su || pugno ? 1 : 0.35 }; gruppo.add(o); return o
   })
@@ -151,7 +137,7 @@ export function creaNostri({ cartella, carica, sporca, tempo, leggero }) {
   const posto = { g: P.NOI.scalaSopra + (0.98 / P.raggio(61)) * 57.296, r: P.raggio(61) + 0.5, y: P.quota(61) }
   const sedia = new THREE.Group(); sedia.position.set(...P.punto(posto.g, posto.r, posto.y)); sedia.rotation.y = Math.PI - posto.g / 57.296
   const plastica = new THREE.MeshPhongMaterial({ color: '#2f6fb8', specular: '#34465c', shininess: 24, side: THREE.DoubleSide })
-  sedia.add(new THREE.Mesh(seggiolino(18, 30), plastica))
+  { const m = new THREE.Mesh(seggiolino(18, 30), plastica); m.castShadow = m.receiveShadow = true; sedia.add(m) }
   const incolla = (s, w, l, h, ang, map, azione, i) => {
     const g = foglio(8, 8, (a, b) => { const x = (a - 0.5) * l, y = (b - 0.5) * h, dx = x * Math.cos(ang) - y * Math.sin(ang), dy = x * Math.sin(ang) + y * Math.cos(ang); return scocca(s - dy / LUNGO, w + dx / 0.225, 0.0022 + i * 0.0003) })
     const m = new THREE.Mesh(g, new THREE.MeshPhongMaterial({ map, transparent: true, alphaTest: 0.05, specular: '#666', shininess: 60, side: THREE.DoubleSide, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.2 })); m.renderOrder = i; m.userData.azione = azione; sedia.add(m)
@@ -166,27 +152,12 @@ export function creaNostri({ cartella, carica, sporca, tempo, leggero }) {
   incolla(0.82, 0.04, 0.122, 0.118, 0.08, carica('mini/logo-tondo-rosso.webp'), 'logo:logo-tondo-rosso', 14); incolla(0.81, 0.6, 0.135, 0.062, -0.12, carica('mini/logo-curva-sud-giallo.webp'), 'logo:logo-curva-sud-giallo', 15)
   gruppo.add(sedia)
 
-  // ---------- il muro del materiale, sul ballatoio subito dopo la nostra scala ----------
-  const muro = { g: 12.65, r: 82.77, mezzo: 1.32 }, sulMuro = (x, y, fuori = 0) => v3(...P.punto(muro.g + (x / muro.r) * 57.296, muro.r - fuori, y)), parete = new THREE.Group()
-  const attacca = (x, y, w, h, m, azione, fuori = 0.012) => { const q = new THREE.Mesh(foglio(8, 2, (a, b) => sulMuro(x + (a - 0.5) * w, y + (b - 0.5) * h, fuori)), m); q.userData.azione = azione; parete.add(q); return q }
-  const manifesto = (nome, prezzo, file) => { // stampato e incollato al muro, con le pieghe della carta
-    let im; const t = tela(512, 800, (x, w, h) => {
-      x.fillStyle = '#95172e'; x.fillRect(0, 0, w, h); if (im) { const s = Math.min(im.width, im.height); x.drawImage(im, (im.width - s) / 2, (im.height - s) / 2, s, s, 18, 18, w - 36, w - 36) }
-      x.textAlign = 'center'; x.fillStyle = '#fff6e6'; x.font = '66px "Russo One"'; x.fillText(nome, w / 2, 600, w - 40); x.fillStyle = '#fab906'; x.font = '128px "Russo One"'; x.fillText(prezzo, w / 2, 738)
-      for (let i = 0; i < 9; i++) { x.fillStyle = i % 2 ? 'rgba(0,0,0,.1)' : 'rgba(255,255,255,.07)'; x.save(); x.translate((i * 137) % w, (i * 211) % h); x.rotate(i); x.fillRect(-160, 0, 320, 3); x.restore() }
-    }); immagine(file, i => { im = i; t.ridipingi() }); return new THREE.MeshLambertMaterial({ map: t, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 0.3 })
-  }
-  attacca(0, 16.13, 2.3, 0.3, mat.Aa, 'sciarpa', 0.05)
-  attacca(-0.85, 15.29, 0.78, 1.19, manifesto('MAGLIETTA', '25 €', 'tshirt.webp'), 'maglietta'); attacca(0, 15.29, 0.78, 1.19, manifesto('CAPPELLINO', '20 €', 'cappellino.webp'), 'cappellino')
-  { const t = tela(512, 800, (x, w, h) => { x.fillStyle = '#fab906'; x.fillRect(0, 0, w, h); x.fillStyle = '#95172e'; x.textAlign = 'center'; x.lineWidth = 26; x.strokeStyle = '#95172e'; x.beginPath(); x.roundRect(136, 90, 240, 240, 66); x.stroke(); x.beginPath(); x.arc(256, 210, 58, 0, 7); x.stroke(); x.beginPath(); x.arc(322, 146, 15, 0, 7); x.fill(); x.font = '66px "Russo One"'; x.fillText('@gradino61', w / 2, 470, w - 50); x.font = '62px Satisfy'; x.fillText('Per ordinare', w / 2, 610); x.fillText('scrivici qui', w / 2, 690) }); attacca(0.85, 15.29, 0.78, 1.19, new THREE.MeshLambertMaterial({ map: t, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 0.3 }), 'instagram') }
-  const davantiMuro = (aspetto, fov) => { const t = Math.tan((fov * Math.PI) / 360), d = Math.max(2.3, muro.mezzo / (t * aspetto)); return { occhio: sulMuro(0, 15.6, d), mira: sulMuro(0, 15.42) } }
-
   const RAD = Math.PI / 180
   const avanti = v3(Math.sin(posto.g * RAD), 0, -Math.cos(posto.g * RAD)), scoccaCentro = sedia.position.clone().setY(posto.y + 0.545)
   const vicino = (aspetto, fov) => { const t = Math.tan((fov * RAD) / 2), d = Math.max(0.78, 0.262 / (t * aspetto)); return { occhio: scoccaCentro.clone().addScaledVector(avanti, d * 0.75).add(v3(0, d * 0.66, 0)), mira: scoccaCentro } }
 
   return {
-    gruppo, parete, sulMuro, omino, vicino, davantiMuro, occupato, posto, sedia, elenco, persone,
+    gruppo, omino, vicino, occupato, posto, sedia, elenco, persone,
     muovi(t) { for (const o of persone) { const u = o.userData; o.position.y = u.y + Math.abs(Math.sin(t * 3 + u.f)) * 0.045 * u.k; o.rotation.z = Math.sin(t * 1.5 + u.f) * 0.03 * u.k } },
   }
 }

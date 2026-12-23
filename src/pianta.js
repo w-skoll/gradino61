@@ -45,6 +45,13 @@ export function filaDa(r) {
   return 41 + Math.floor((r - R41) / PASSO_SOPRA + 0.3)
 }
 
+// dove puo' arrivare una coreografia: tutto, tranne tabellone e uscite
+export function copribile(gradi, fila) {
+  const a = Math.abs(gradi)
+  if (fila > 50 && a < tabellone(fila)) return false
+  return !(fila > 40 && fila < 43 && VOMITORI.some(([x, y]) => a > x - 0.1 && a < y + 0.1))
+}
+
 export function libero(gradi, fila) {
   const a = Math.abs(gradi), r = raggio(fila), m = r * G
   for (const s of fila < 40 ? SCALE_SOTTO : SCALE_SOPRA) {

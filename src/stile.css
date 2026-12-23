@@ -111,10 +111,27 @@ h2 { font: 400 clamp(1.7rem, 4.2vw, 3.5rem)/1.04 var(--titoli); letter-spacing: 
 .guarda.visibile { opacity: 1; visibility: visible; }
 .guarda::before { content: ''; position: absolute; z-index: -1; inset: -3.5rem -50vw -6rem; background: linear-gradient(transparent, rgb(29 11 17 / .85) 45%); }
 .guarda .bottone { pointer-events: auto; white-space: nowrap; }
-.quadro-arrivo { place-items: end center; padding-inline: 0; padding-bottom: clamp(1.5rem, 5svh, 3.5rem); background: linear-gradient(transparent 20%, rgb(29 11 17 / .88) 75%); }
-.arrivo { width: 100%; display: grid; justify-items: center; text-align: center; gap: .9rem; }
-#striscione { width: min(100vw, 84rem); max-width: none; aspect-ratio: 2000 / 330; pointer-events: none; }
-.arrivo p { font-size: 1.1rem; font-weight: 700; padding-inline: 1rem; }
+.quadro-arrivo { place-items: end start; padding-bottom: clamp(1.5rem, 5svh, 3.5rem); background: linear-gradient(transparent 52%, rgb(20 6 11 / .85)); }
+.arrivo { display: grid; justify-items: start; gap: .7rem; text-shadow: 0 1px 2px rgb(20 3 7 / .9), 0 0 18px rgb(20 3 7 / .8); }
+.arrivo h2 { font-size: clamp(2.4rem, 6vw, 5rem); }
+.arrivo p { font-size: 1.1rem; font-weight: 700; }
+.arrivo div { display: flex; flex-wrap: wrap; gap: 0 2.2rem; }
+
+/* ---------- "Scorri" ---------- */
+.scorri {
+  position: fixed; z-index: 7; left: 50%; bottom: calc(max(1.4rem, 3.5svh) + var(--su, 0px)); translate: -50% .8rem; display: grid; justify-items: center; gap: .35rem;
+  font: 400 1.05rem/1 var(--titoli); text-shadow: 0 1px 2px rgb(20 3 7 / .9), 0 0 14px rgb(20 3 7 / .9); opacity: 0; transition: opacity .35s, translate .35s; pointer-events: none;
+}
+.scorri.visibile { opacity: 1; translate: -50% 0; }
+.scorri svg { overflow: visible; fill: none; stroke: var(--panna); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px 3px rgb(20 3 7 / .9)); }
+.scorri circle { fill: var(--giallo); stroke: none; }
+.scorri .dito { display: none; }
+.scorri .dito circle { stroke: rgb(20 3 7 / .55); stroke-width: 2; }
+.scorri.visibile .topo circle { animation: rotella 1.5s cubic-bezier(.5, 0, .2, 1) infinite; }
+.scorri.visibile .dito circle { animation: dito 1.7s cubic-bezier(.5, 0, .2, 1) infinite; }
+@keyframes rotella { 0%, 15% { transform: translateY(0); opacity: 1; } 65% { transform: translateY(20px); opacity: 1; } 80%, 100% { transform: translateY(22px); opacity: 0; } }
+@keyframes dito { 0% { transform: translateY(4px); opacity: 0; } 15% { transform: translateY(4px); opacity: 1; } 70% { transform: translateY(-30px); opacity: 1; } 90%, 100% { transform: translateY(-34px); opacity: 0; } }
+@media (pointer: coarse) { .scorri .topo { display: none; } .scorri .dito { display: block; } }
 
 /* ---------- Oggetti da toccare nello stadio ---------- */
 .tocca { cursor: pointer; }
@@ -128,7 +145,6 @@ h2 { font: 400 clamp(1.7rem, 4.2vw, 3.5rem)/1.04 var(--titoli); letter-spacing: 
 .aggancio::after { width: .5rem; height: .5rem; background: var(--giallo); }
 .aggancio:is(:hover, :focus-visible) { color: var(--giallo); }
 .aggancio:is(:hover, :focus-visible)::before { scale: 1.25; }
-.aggancio.muto { padding: 0; font-size: 0; } /* sul muro il nome e' gia' sul cartello */
 .aggancio[hidden] { display: none; }
 .testata nav button { background: none; border: 0; color: inherit; font: inherit; font-weight: 700; cursor: pointer; pointer-events: auto; }
 
@@ -142,8 +158,7 @@ h2 { font: 400 clamp(1.7rem, 4.2vw, 3.5rem)/1.04 var(--titoli); letter-spacing: 
 .coreografie.alta { bottom: calc(max(1.5rem, 4svh) + 4rem); }
 .coreografie p { padding-bottom: .3rem; min-height: 2.2rem; }
 .coreografie b { font: 400 1.35rem/1.3 var(--titoli); color: var(--giallo); margin-right: .5rem; }
-.coreografie div { display: grid; grid-template-columns: repeat(10, 1fr); }
-.coreografie div { gap: 0 1.5rem; }
+.coreografie div { display: grid; grid-template-columns: repeat(10, auto); gap: 0 1.35rem; justify-content: center; }
 .coreografie button { --larga: 0; min-height: 2.75rem; padding: .3rem 0 .75rem; font-size: 1.1rem; }
 .coreografie button:hover { color: var(--giallo); }
 .coreografie button[aria-pressed=true] { --larga: 100%; color: var(--giallo); }
@@ -163,6 +178,11 @@ h2 { font: 400 clamp(1.7rem, 4.2vw, 3.5rem)/1.04 var(--titoli); letter-spacing: 
 .griglia img { width: 100%; height: 100%; object-fit: contain; transition: rotate .15s; }
 .griglia.adesivi button:hover img { rotate: -4deg; }
 .griglia.loghi img { background: var(--panna); padding: .7rem; }
+.tre { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(.75rem, 2vw, 1.5rem); margin: 1.25rem 0 1rem; }
+.tre button { width: 100%; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; font: 400 1.25rem/1.3 var(--titoli); }
+.tre img { width: 100%; aspect-ratio: 1; object-fit: cover; margin-bottom: .6rem; transition: scale .2s; }
+.tre button:hover img { scale: .97; }
+.tre b { display: block; font-weight: 400; color: var(--giallo); }
 .uno { display: grid; grid-template-columns: 1.2fr 1fr; gap: clamp(1rem, 3vw, 2.25rem); align-items: center; margin-top: 1.25rem; }
 .uno > img { width: 100%; max-height: 56dvh; object-fit: contain; }
 .uno.logo > img { background: var(--panna); padding: 1.25rem; }
@@ -171,6 +191,9 @@ h2 { font: 400 clamp(1.7rem, 4.2vw, 3.5rem)/1.04 var(--titoli); letter-spacing: 
 .indietro { min-height: 2.75rem; border: 0; background: none; color: inherit; font: 700 1rem/1 var(--testo); text-decoration: underline; text-underline-offset: .25em; cursor: pointer; }
 
 @media (max-width: 760px) {
+  .tre { grid-template-columns: 1fr; }
+  .tre button { display: grid; grid-template-columns: 6rem 1fr auto; align-items: center; gap: 1rem; }
+  .tre img { margin: 0; }
   .uno { grid-template-columns: 1fr; }
   .uno > img { max-height: 40dvh; }
   .griglia { grid-template-columns: repeat(2, 1fr); }
@@ -178,8 +201,10 @@ h2 { font: 400 clamp(1.7rem, 4.2vw, 3.5rem)/1.04 var(--titoli); letter-spacing: 
   .coreografie { width: calc(100vw - 2rem); text-align: center; }
   .coreografie p { min-height: 3.6rem; }
   .coreografie p span { display: block; font-size: .92rem; }
-  .coreografie div { grid-template-columns: repeat(5, 1fr); }
-  .coreografie div { gap: 0 .5rem; justify-items: center; }
+  .coreografie div { grid-template-columns: repeat(5, auto); gap: 0 .4rem; justify-content: space-between; }
+  .coreografie button { font-size: .95rem; min-width: 2.75rem; }
+  .scorri.inizio { left: auto; right: 1.25rem; translate: 0 .8rem; }
+  .scorri.inizio.visibile { translate: 0 0; }
   .coreografie.alta { bottom: calc(max(1.5rem, 4svh) + 7rem); }
   body { font-size: 1rem; }
   .testata :is(a, nav button) { font-size: .9rem; }
@@ -192,10 +217,9 @@ h2 { font: 400 clamp(1.7rem, 4.2vw, 3.5rem)/1.04 var(--titoli); letter-spacing: 
   .pezzi li { grid-template-columns: min(28vw, 15svh) 1fr auto; align-items: center; gap: .9rem; }
   .pezzi img { grid-column: auto; height: auto; aspect-ratio: 1; }
   .ordina { flex-direction: column; align-items: center; text-align: center; gap: .5rem; }
-  #striscione { width: min(80vw, 24rem); aspect-ratio: 1000 / 820; }
 }
 
-/* nello stadio in 3D il materiale sta appeso al muro: qui resta per chi usa un lettore di schermo */
+/* nello stadio in 3D il materiale lo porta addosso il gruppo: la lista resta per chi usa un lettore di schermo */
 .sale #tappa-materiale .quadro { width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); opacity: 1; }
 .sale .ordina :is(a, button) { display: none; }
 
@@ -205,7 +229,10 @@ html:not(.sale) .quadro { position: relative; height: auto; opacity: 1 !importan
 html:not(.sale) .quadro > * { pointer-events: auto; }
 html:not(.sale) .quadro-ingresso { min-height: 100svh; }
 html:not(.sale) .ancora { top: 0 !important; }
-html:not(.sale) :is(.contatore, .guarda, .etichetta, .agganci, .coreografie) { display: none; }
+html:not(.sale) :is(.contatore, .guarda, .etichetta, .agganci, .coreografie, .scorri) { display: none; }
 html:not(.sale) .telo::before, html:not(.sale) .telo::after { height: calc(100% + 4rem); }
 html:not(.sale) .testata { position: absolute; }
 html:not(.sale) .testata nav { margin-left: auto; }
+@media (max-height: 480px) and (orientation: landscape) { /* schermo basso: l'invito sta di lato, non sul disegno */
+  .scorri { left: auto; right: 1.25rem; }
+}
