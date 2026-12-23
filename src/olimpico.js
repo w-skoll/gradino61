@@ -2,6 +2,8 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import * as P from './pianta.js'
 import { GRUPPI } from './gruppi.js'
+import { creaNostri, seggiolino } from './nostri.js'
+import { creaCoreografie } from './coreografie.js'
 
 const base = import.meta.env.BASE_URL
 let seme = 61
@@ -34,7 +36,7 @@ class Quadri { // accumula quadrilateri in un'unica geometria
   }
 }
 
-export function creaOlimpico(canvas, { leggero }) {
+export function creaOlimpico(canvas, { leggero, testi }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
   renderer.setPixelRatio(Math.min(devicePixelRatio, leggero ? 1.5 : 1.75))
   renderer.toneMapping = THREE.ACESFilmicToneMapping
@@ -46,7 +48,8 @@ export function creaOlimpico(canvas, { leggero }) {
   scene.add(new THREE.HemisphereLight('#c9bfd0', '#4a2028', 1.25))
   const fari = new THREE.DirectionalLight('#fff3df', 2.1); fari.position.set(30, 70, -60); scene.add(fari)
   const carica = (n, poi) => { const t = new THREE.TextureLoader().load(base + 'img/' + n, t => { poi?.(t); api.sporca() }); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t }
-  const tempo = { value: 0 }, salto = { value: 0.3 }
+  const tempo = { value: 0 }, salto = { value: 0.3 }, toccabili = []
+  const nostri = creaNostri({ cartella: base + 'img/', carica, sporca: () => api.sporca(), tempo, leggero, testi }); scene.add(nostri.gruppo, nostri.parete, ...nostri.dipinte.map(d => d.mesh))
 
   // ---------- gradinate ----------
   const giro = P.anello(leggero ? 62 : 93, 30)
@@ -133,15 +136,16 @@ export function creaOlimpico(canvas, { leggero }) {
   }
   const uscite = new Quadri(), SOL = P.SOLETTA, porteY = SOL - 0.42
   for (const [g0, g1] of BLOCCHI) {
-    const porte = [[g0 + P.PORTE[0], g0 + P.PORTE[1]], [g1 - P.PORTE[1], g1 - P.PORTE[0]]]
-    for (const [a, b] of [[g0, porte[0][0]], [porte[0][1], porte[1][0]], [porte[1][1], g1]]) arco(cemento, a, b, 82.8, 14.5, 82.8, porteY)
+    const nostra = g0 < P.TUNNEL.g && g1 > P.TUNNEL.g // la nostra e' un'apertura sola, larga come le tre rampe
+    const porte = nostra ? [[P.TUNNEL.g0, P.TUNNEL.g1]] : [[g0 + P.PORTE[0], g0 + P.PORTE[1]], [g1 - P.PORTE[1], g1 - P.PORTE[0]]]
+    for (const [a, b] of nostra ? [[g0, porte[0][0]], [porte[0][1], g1]] : [[g0, porte[0][0]], [porte[0][1], porte[1][0]], [porte[1][1], g1]]) arco(cemento, a, b, 82.8, 14.5, 82.8, porteY)
     // soletta: la trave davanti sporge, sopra si sta affacciati
     arco(cemento, g0, g1, 82.7, porteY, 82.7, SOL); arco(cemento, g0, g1, 82.7, porteY, 82.8, porteY); arco(cemento, g0, g1, 82.7, SOL, 85.04, SOL)
     for (const g of [g0, g1]) cemento.add(P.punto(g, 82.7, 14.5), P.punto(g, 85.04, 14.5), P.punto(g, 85.04, SOL), P.punto(g, 82.7, SOL))
     ringhiere.push([g0, g1, 82.78, SOL])
     for (const [a, b] of porte) {
       const c = (a + b) / 2; uscite.add(...[[-1, 0], [1, 0], [1, 1], [-1, 1]].map(([u, v]) => P.punto(c - u * 0.36, 82.68, porteY + 0.07 + v * 0.28)))
-      if (Math.abs(c - P.TUNNEL.g) < 0.01) continue // da questa si entra davvero
+      if (nostra) continue // da questa si entra davvero
       for (const g of [a, b]) blocchi.add(P.punto(g, 82.8, 14.5), P.punto(g, 84.3, 14.5), P.punto(g, 84.3, porteY), P.punto(g, 82.8, porteY))
       arco(blocchi, a, b, 82.8, porteY, 84.3, porteY); arco(blocchi, a, b, 82.8, 14.5, 84.3, 14.5); arco(bui, a, b, 84.3, 14.5, 84.3, porteY)
     }
@@ -196,20 +200,21 @@ export function creaOlimpico(canvas, { leggero }) {
   // ---------- scalinata interna, dal piano terra alla luce ----------
   const N = P.TUNNEL, dentro = new Quadri(), scuro = [], ombra = r => 0.3 + 0.9 * Math.exp(-(r - 82.8) / 4)
   const pannello = (p, uv) => { dentro.add(...p.map(([g, r, y]) => P.punto(g, r, y)), uv); for (const [, r, , k = 1] of p) { const o = ombra(r) * k; scuro.push(o, o * 0.93, o * 0.86) } }
-  const sopraTesta = r => (r < 84.2 ? porteY + ((r - 82.8) / 1.4) * 0.12 : Math.max(P.pavimentoTunnel(99) + 2.75, porteY + 0.12 - ((r - 84.2) / 10.6) * 4.6))
+  const sopraTesta = r => Math.min(porteY + 0.12, P.pavimentoTunnel(r) + 3.9)
+  // superficie da muro a muro, a spicchi per seguire la curva
+  const traverso = (ra, ya, ka, rb, yb, kb, va, vb) => { for (let i = 0; i < 6; i++) { const g = N.g0 + ((N.g1 - N.g0) * i) / 6, h = N.g0 + ((N.g1 - N.g0) * (i + 1)) / 6; pannello([[g, ra, ya, ka], [h, ra, ya, ka], [h, rb, yb, kb], [g, rb, yb, kb]], [i / 2, va, (i + 1) / 2, va, (i + 1) / 2, vb, i / 2, vb]) } }
   const tacche = [82.8, 84.2, 85.2, 86.6, 88, 90, 92, 93.6, 94.8, 96.4, 98, N.fondo]
   for (let i = 1; i < tacche.length; i++) {
     const a = tacche[i - 1], b = tacche[i], u = a / 3, v = b / 3
     for (const [g, k] of [[N.g0, 1], [N.g1, 0.85]]) pannello([[g, a, P.pavimentoTunnel(a) - 0.2, k], [g, b, P.pavimentoTunnel(b) - 0.2, k], [g, b, sopraTesta(b), k * 0.7], [g, a, sopraTesta(a), k * 0.7]], [u, 0.12, v, 0.12, v, 1, u, 1])
-    pannello([[N.g0, a, sopraTesta(a), 0.6], [N.g1, a, sopraTesta(a), 0.6], [N.g1, b, sopraTesta(b), 0.6], [N.g0, b, sopraTesta(b), 0.6]], [0, u, 1, u, 1, v, 0, v])
+    traverso(a, sopraTesta(a), 0.6, b, sopraTesta(b), 0.6, u, v)
   }
-  pannello([[N.g0, 82.8, 14.5], [N.g1, 82.8, 14.5], [N.g1, N.cima, 14.5], [N.g0, N.cima, 14.5]], [0, 0.2, 1, 0.2, 1, 1, 0, 1])
+  traverso(82.8, 14.5, 1, N.cima, 14.5, 1, 0.2, 1)
   for (let i = 0; i < N.gradini; i++) {
     const r = N.cima + i * N.pedata, y = 14.5 - i * N.alzata
-    pannello([[N.g0, r, y - N.alzata, 0.55], [N.g1, r, y - N.alzata, 0.55], [N.g1, r, y, 0.75], [N.g0, r, y, 0.75]], [0, 0.3, 1, 0.3, 1, 0.4, 0, 0.4])
-    pannello([[N.g0, r, y - N.alzata, 1.25], [N.g1, r, y - N.alzata, 1.25], [N.g1, r + N.pedata, y - N.alzata, 0.9], [N.g0, r + N.pedata, y - N.alzata, 0.9]], [0, 0.4, 1, 0.4, 1, 0.55, 0, 0.55])
+    traverso(r, y - N.alzata, 0.55, r, y, 0.75, 0.3, 0.4); traverso(r, y - N.alzata, 1.25, r + N.pedata, y - N.alzata, 0.9, 0.4, 0.55)
   }
-  { const y = P.pavimentoTunnel(99); pannello([[N.g0, 94.8, y], [N.g1, 94.8, y], [N.g1, N.fondo, y], [N.g0, N.fondo, y]], [0, 0.2, 1, 0.2, 1, 1, 0, 1]) }
+  traverso(94.8, P.pavimentoTunnel(99), 1, N.fondo, P.pavimentoTunnel(99), 1, 0.2, 1)
   const granaMuri = grana.clone(); granaMuri.wrapS = THREE.RepeatWrapping
   const gallerie = dentro.geo(); gallerie.setAttribute('color', new THREE.Float32BufferAttribute(scuro, 3))
   scene.add(new THREE.Mesh(gallerie, new THREE.MeshBasicMaterial({ map: granaMuri, vertexColors: true, side: THREE.DoubleSide })))
@@ -224,13 +229,24 @@ export function creaOlimpico(canvas, { leggero }) {
   for (const [g, v] of [[N.g0, 1], [N.g1, -1]]) { lungo(g, 83, 98, 0.98, 1.16, '#fab906', v); lungo(g, 83, 98, 0.1, 0.98, '#95172e', v); lungo(g, 84.6, 97, 1.0, 1.05, '#e8e2dc', v * 6) }
   const gf = fascia.geo(); gf.setAttribute('color', new THREE.Float32BufferAttribute(coloriFascia, 3))
   scene.add(new THREE.Mesh(gf, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })))
-  const neon = new Quadri(); for (const r of [88.4, 92.6]) { const h = 1.3, y = r => sopraTesta(r) - 0.06; neon.add(P.punto(N.g - 0.06, r, y(r)), P.punto(N.g + 0.06, r, y(r)), P.punto(N.g + 0.06, r + h, y(r + h)), P.punto(N.g - 0.06, r + h, y(r + h))) }
+  const neon = new Quadri(); for (const g of [5.45, N.g, 8.75]) for (const r of [87.6, 91, 94.4]) { const h = 1.3, y = r => sopraTesta(r) - 0.06; neon.add(P.punto(g - 0.05, r, y(r)), P.punto(g + 0.05, r, y(r)), P.punto(g + 0.05, r + h, y(r + h)), P.punto(g - 0.05, r + h, y(r + h))) }
+  // tubolari di ferro: due file dividono le tre rampe, un corrimano per parete
+  const tubi = [], tubo = (a, b, s = 0.027) => { const A = V(a), B = V(b), d = B.clone().sub(A); tubi.push(new THREE.CylinderGeometry(s, s, d.length(), 8, 6, true).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())).translate((A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2)) }
+  const scende = r => 14.5 - Math.max(0, Math.min(r - N.cima, 9.6)) * (N.alzata / N.pedata), tratti = [83.1, N.cima, 94.8, 98.4]
+  for (const [g, quote] of [[N.corsie[0], [0.98, 0.52]], [N.corsie[1], [0.98, 0.52]], [N.g0 + 0.07, [0.92]], [N.g1 - 0.07, [0.92]]]) {
+    for (const h of quote) for (let i = 1; i < 4; i++) tubo(P.punto(g, tratti[i - 1], scende(tratti[i - 1]) + h), P.punto(g, tratti[i], scende(tratti[i]) + h))
+    if (quote[1]) for (let r = 83.1; r < 98.5; r += 1.53) tubo(P.punto(g, r, scende(r) - 0.1), P.punto(g, r, scende(r) + 0.98))
+  }
+  { const g = mergeGeometries(tubi), p = g.attributes.position, n = g.attributes.normal, c = []; for (let i = 0; i < p.count; i++) { const o = Math.min(1.15, ombra(Math.hypot(p.getX(i), p.getZ(i) - P.CENTRO)) * 1.3) * (0.55 + 0.4 * Math.max(0, n.getY(i)) + 0.25 * Math.abs(n.getX(i))); c.push(o * 0.8, o * 0.83, o * 0.88) } g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); scene.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true }))) }
   scene.add(new THREE.Mesh(neon.geo(), new THREE.MeshBasicMaterial({ color: '#ffe9c4', side: THREE.DoubleSide, toneMapped: false })))
   const scritta = (g, r, y, w, h, verso, testo, px) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.75, map: tela(1024, Math.round((1024 * h) / w), (x, W, H) => { x.fillStyle = '#e9ddd0'; x.font = `${px}px "Russo One"`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(testo, W / 2, H / 2) }) }))
     m.position.set(...P.punto(g + verso * 0.02, r, y)); m.rotation.y = -g / 57.296 - verso * Math.PI / 2; m.rotateZ(-verso * 0.515); scene.add(m)
   }
-  scritta(N.g0, 90.3, 13.45, 3.4, 0.62, 1, 'CURVA SUD', 160); scritta(N.g1, 90.3, 13.45, 3.4, 0.62, -1, 'SETTORE 19', 150)
+  scritta(N.g0, 92.4, 12.95, 4.2, 0.78, 1, 'CURVA SUD', 160); scritta(N.g1, 91.4, 13.5, 4.6, 0.84, -1, 'SETTORE 19', 150)
+  // il nostro tondo dipinto sul muro: da qui si scaricano i loghi
+  const murale = new THREE.Mesh(new THREE.CircleGeometry(1.02, 48), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.92, color: '#d8cfc8', map: carica('mini/logo-tondo.webp') }))
+  const muraleP = V(P.punto(N.g0 + 0.02, 87.7, 15.02)); murale.position.copy(muraleP); murale.rotation.y = -N.g0 / 57.296 - Math.PI / 2; murale.userData.azione = 'loghi'; scene.add(murale); toccabili.push(murale)
 
   // ---------- numeri di fila e bordi gialli sulle nostre due scale ----------
   const numeri = new Quadri(), bordi = new Quadri(), COL = 10, RIG = 8
@@ -245,9 +261,9 @@ export function creaOlimpico(canvas, { leggero }) {
   for (const f of file) {
     const g = f < 40 ? P.NOI.scalaSotto : P.NOI.scalaSopra, r = P.raggio(f), y = P.quota(f), m = (180 / Math.PI) / r
     const nostro = f === 61, w = (nostro ? 0.42 : 0.3) * m, h = nostro ? 0.4 : 0.3, u = (f % COL) / COL, v = 1 - (Math.floor(f / COL) + 1) / RIG
-    numeri.add(P.punto(g - w, r - 0.012, y - h), P.punto(g + w, r - 0.012, y - h), P.punto(g + w, r - 0.012, y), P.punto(g - w, r - 0.012, y), [u, v, u + 1 / COL, v, u + 1 / COL, v + 1 / RIG, u, v + 1 / RIG])
+    numeri.add(P.punto(g - w, r - 0.03, y - h), P.punto(g + w, r - 0.03, y - h), P.punto(g + w, r - 0.03, y), P.punto(g - w, r - 0.03, y), [u, v, u + 1 / COL, v, u + 1 / COL, v + 1 / RIG, u, v + 1 / RIG])
     const l = 0.6 * m
-    bordi.add(P.punto(g - l, r - 0.005, y + 0.006), P.punto(g + l, r - 0.005, y + 0.006), P.punto(g + l, r + 0.06, y + 0.006), P.punto(g - l, r + 0.06, y + 0.006))
+    bordi.add(P.punto(g - l, r - 0.03, y + 0.006), P.punto(g + l, r - 0.03, y + 0.006), P.punto(g + l, r + 0.06, y + 0.006), P.punto(g - l, r + 0.06, y + 0.006))
   }
   scene.add(new THREE.Mesh(numeri.geo(), new THREE.MeshBasicMaterial({ map: scritte, transparent: true, side: THREE.DoubleSide })))
   scene.add(new THREE.Mesh(bordi.geo(), new THREE.MeshLambertMaterial({ color: '#d9a313', side: THREE.DoubleSide })))
@@ -256,9 +272,9 @@ export function creaOlimpico(canvas, { leggero }) {
   const M = 6, prato = tela(200 * M, 240 * M, (x, w, h) => {
     x.fillStyle = '#26402c'; x.fillRect(0, 0, w, h); x.translate(w / 2, h / 2); x.scale(M, M)
     const pista = r => { x.beginPath(); x.arc(0, 42.2, r, 0, Math.PI); x.arc(0, -42.2, r, Math.PI, 0); x.closePath() }
-    pista(48.5); x.fillStyle = '#433f80'; x.fill() // viola come la pista di oggi
-    x.strokeStyle = 'rgba(255,255,255,.7)'; x.lineWidth = 0.09
-    for (let i = 0; i <= 9; i++) { pista(37 + i * 1.22); x.stroke() }
+    pista(48.5); x.fillStyle = '#1d2a63'; x.fill() // la pista durante le partite e' coperta da un telo d'erba sintetica blu
+    x.save(); x.clip(); for (let i = 0; i < 16000; i++) { x.fillStyle = i % 2 ? 'rgba(80,104,190,.22)' : 'rgba(8,12,40,.25)'; x.fillRect(-49 + caso() * 98, -92 + caso() * 184, 0.35, 0.18) }
+    x.strokeStyle = 'rgba(8,12,38,.55)'; x.lineWidth = 0.12; for (let i = 1; i < 4; i++) { pista(36.5 + i * 3.1); x.stroke() } x.restore()
     pista(36.5); x.fillStyle = '#2f6b35'; x.fill()
     for (let i = 0; i < 18; i++) { x.fillStyle = i % 2 ? '#3f8a3f' : '#367a38'; x.fillRect(-34, -52.5 + i * 5.834, 68, 5.9) }
     x.strokeStyle = '#f4f4ee'; x.lineWidth = 0.22; x.strokeRect(-34, -52.5, 68, 105)
@@ -357,14 +373,18 @@ export function creaOlimpico(canvas, { leggero }) {
   const testina = sfera(0.125, 0, g => g.scale(0.86, 1.15, 0.95).translate(0, 1.6, 0))
 
   const postoNoi = P.NOI.scalaSopra + (0.98 / P.raggio(61)) * 57.296
-  const vicini = [], lontani = [], limite = leggero ? [3.5, 15.5] : [-1, 18.5]
+  const daScala = (g, f) => ((g - (f < 40 ? P.NOI.scalaSotto : P.NOI.scalaSopra)) * P.raggio(f)) / 57.296 // metri dalla nostra scala
+  // posti lasciati al gruppo, e un po' d'aria dove la camera si abbassa sui gradini o sul seggiolino
+  const riservato = (g, f) => { const m = daScala(g, f); return nostri.occupato(g, f) || (f === 60 && Math.abs(m - 0.98) < 0.62) || ([12, 27].some(q => f > q - 5 && f < q + 4) && Math.abs(m) < 2.4) || (f > 54 && f < 61 && Math.abs(m) < 3.1) || (f > 32 && f < 39 && Math.abs(g - 12.65) < 1.75) }
+  const vicini = [], lontani = [], vuoti = [], limite = leggero ? [3.5, 15.5] : [-1, 18.5]
   const passo = leggero ? 0.54 : 0.5
   for (const f of file) {
     const r = P.raggio(f), dg = (g0) => (g0 / r) * 57.296
     for (let g = -P.ARCO + 1; g < P.ARCO - 1;) {
       const vicino = g > limite[0] && g < limite[1]
       const gg = g + dg((caso() - 0.5) * 0.12)
-      if (P.libero(gg, f) && caso() > 0.05 && !(Math.abs(gg - postoNoi) * r / 57.3 < 0.52 && f === 61)) (vicino ? vicini : lontani).push([gg, f])
+      if (P.libero(gg, f) && riservato(gg, f) && !nostri.occupato(gg, f) && !(f === 61 && Math.abs(daScala(gg, f) - 0.98) < 0.52)) vuoti.push([gg, f])
+      if (P.libero(gg, f) && !riservato(gg, f) && caso() > 0.05 && !(Math.abs(gg - postoNoi) * r / 57.3 < 0.52 && f === 61)) (vicino ? vicini : lontani).push([gg, f])
       g += dg(vicino ? passo : leggero ? 0.95 : 0.6)
     }
   }
@@ -382,7 +402,7 @@ export function creaOlimpico(canvas, { leggero }) {
   const persona = ([g, f]) => ({ p: P.punto(g, P.raggio(f) + 0.33 + caso() * 0.12, P.quota(f)), a: Math.PI - g / 57.296 + (caso() - 0.5) * 0.7, s: 0.93 + caso() * 0.11, l: 0.95 + caso() * 0.25, b: `${f < 20 ? 0 : f < 40 ? 1 : f < 62 ? 2 : 3} ${Math.floor((g + 1) / 10)}` })
   const gente = vicini.map(persona)
   // chi sale con noi nella scalinata interna, in controluce
-  const salgono = [[4.95, 85.9], [5.95, 87.1], [4.85, 88.9]].map(([g, r]) => ({ p: P.punto(g, r, P.pavimentoTunnel(Math.floor((r - N.cima) / N.pedata + 1) * N.pedata + N.cima - 0.001)), a: Math.PI - g / 57.296, s: 0.96 + caso() * 0.08, l: 1.05, b: 'dentro' }))
+  const salgono = [[5.2, 86.2], [8.9, 87.2], [7.75, 85.7], [5.75, 89.4], [8.4, 90.6], [6.6, 87.4]].map(([g, r]) => ({ p: P.punto(g, r, P.pavimentoTunnel(Math.floor((r - N.cima) / N.pedata + 1) * N.pedata + N.cima - 0.001)), a: Math.PI - g / 57.296, s: 0.96 + caso() * 0.08, l: 1.05, b: 'dentro' }))
   // niente braccia alzate subito davanti ai nostri occhi
   const davanti = ([g, f]) => (f > 55 && f < 62 && Math.abs(g - postoNoi) * 1.55 < 2.4) || (f > 28 && f < 39 && Math.abs(g - N.g) < 4)
   const inPosa = [0, 1, 2].map(k => gente.filter((_, i) => (davanti(vicini[i]) ? 0 : [0, 1, 0, 2, 0][i % 5]) === k))
@@ -393,10 +413,13 @@ export function creaOlimpico(canvas, { leggero }) {
   const laggiu = lontani.map(persona)
   metti(lontano, laggiu, GIACCHE); metti(testina, laggiu, [...PELLE, ...CAPELLI])
   // seggiolini azzurri nella zona che attraversiamo
-  const sedile = mergeGeometries([new THREE.BoxGeometry(0.42, 0.04, 0.36).translate(0, 0.4, 0), new THREE.BoxGeometry(0.42, 0.32, 0.04).translate(0, 0.55, -0.18)])
-  const sedie = new THREE.InstancedMesh(sedile, new THREE.MeshLambertMaterial({ color: '#3d74b5' }), gente.length)
-  gente.forEach((e, i) => { const [g, f] = vicini[i]; tmp.position.set(...P.punto(g, P.raggio(f) + 0.5, P.quota(f))); tmp.rotation.y = Math.PI - g / 57.296; tmp.scale.setScalar(1); tmp.updateMatrix(); sedie.setMatrixAt(i, tmp.matrix) })
-  sedie.frustumCulled = false; scene.add(sedie)
+  const posti = [...vicini, ...vuoti, ...nostri.elenco.filter(([x]) => Math.abs(x) > 0.7).map(([x, f]) => [P.NOI.scalaSopra + (x / P.raggio(f)) * 57.296, f])], accanto = ([g, f]) => Math.abs(daScala(g, f)) < 3.6
+  const plastica = new THREE.MeshPhongMaterial({ color: '#2f6fb8', specular: '#2c3d52', shininess: 22, side: THREE.DoubleSide })
+  for (const [elenco, forma] of [[posti.filter(accanto), seggiolino(leggero ? 6 : 8, leggero ? 10 : 14)], [posti.filter(p => !accanto(p)), seggiolino(2, 5, false)]]) {
+    const sedie = new THREE.InstancedMesh(forma, plastica, elenco.length)
+    elenco.forEach(([g, f], i) => { tmp.position.set(...P.punto(g, P.raggio(f) + 0.5, P.quota(f))); tmp.rotation.set(0, Math.PI - g / 57.296, 0); tmp.scale.setScalar(1); tmp.updateMatrix(); sedie.setMatrixAt(i, tmp.matrix) })
+    sedie.frustumCulled = false; scene.add(sedie)
+  }
 
   // resto dello stadio: una fila di sagome per ogni gradone
   const folla = tela(2048, 128, (x, w, h) => {
@@ -430,7 +453,8 @@ export function creaOlimpico(canvas, { leggero }) {
     return m
   }
   // lo striscione segue la curva della balaustra; un lato si legge dal campo, l'altro dai gradoni
-  const appendi = (nome, g, r, y, h) => {
+  const copribili = [] // striscioni che i teli delle coreografie coprono: intanto si tolgono
+  const appendi = (nome, g, r, y, h, sotto) => {
     const teli = [0, 1].map(() => new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 24, 1)))
     const m = conPieghe(new THREE.MeshBasicMaterial({ color: '#d2c8c5', map: carica(nome, t => {
       const w = (h * t.image.width) / t.image.height
@@ -441,11 +465,12 @@ export function creaOlimpico(canvas, { leggero }) {
       })
     }) }))
     for (const s of teli) s.material = m
+    if (sotto) copribili.push(...teli)
   }
   for (const G of GRUPPI) {
     const alBlocco = P.VOMITORI.some(([a, b]) => Math.abs(G.lato) > a && Math.abs(G.lato) < b)
     const [r, y] = G.livello === 'balaustra' ? [53.45, 3.45 - G.alto / 2] : G.livello === 'muretto' ? [82.6, (alBlocco ? P.SOLETTA + 1.3 : MURO + 1.2) - G.alto / 2] : [P.raggio(G.livello), P.quota(G.livello) + 3]
-    appendi(`gruppi/${G.telo}.webp`, G.lato, r, y, G.alto)
+    appendi(`gruppi/${G.telo}.webp`, G.lato, r, y, G.alto, G.livello !== 'balaustra' && Math.abs(G.lato) < 20)
   }
   const gNoi = P.NOI.scalaSopra + 3.6
   appendi('striscione.webp', gNoi, P.raggio(66), P.quota(66) + 2.9, 1.12)
@@ -487,6 +512,32 @@ export function creaOlimpico(canvas, { leggero }) {
   const PROP = { 'b-royalist': 1.164, 'b-quadraro2': 0.875 }
   const bandiere = [bandiera(P.NOI.scalaSopra + 3.4, 55, 'bandiera.webp', 2.8, 3.6, 1.414)]
   for (const G of GRUPPI) for (const [n, g, f, w] of G.bandiere) bandiere.push(bandiera(g, f, `gruppi/${n}.webp`, w, w + 2.3, PROP[n] || 1, 0.42))
+  // bandiere storiche: lupetto, monogramma, SPQR e l'omaggio ad Agostino
+  const dipinta = (w, h, nome, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const fai = im => { f(c.getContext('2d'), w, h, im); t.needsUpdate = true; api.sporca() }; if (nome) { const i = new Image(); i.onload = () => fai(i); i.src = base + 'img/' + nome } else { f(c.getContext('2d'), w, h); t.needsUpdate = true } return stoffa(t) }
+  const tinto = (im, colore) => { const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const k = c.getContext('2d'); k.drawImage(im, 0, 0); k.globalCompositeOperation = 'source-in'; k.fillStyle = colore; k.fillRect(0, 0, c.width, c.height); return c }
+  const alCentro = (x, w, h, im, k) => { const a = h * k, l = (a * im.width) / im.height; x.drawImage(im, (w - l) / 2, (h - a) / 2, l, a) }
+  Object.assign(stoffe, {
+    lupetto: dipinta(480, 320, 'lupetto.webp', (x, w, h, im) => { x.fillStyle = '#8c1428'; x.fillRect(0, 0, w, h); alCentro(x, w, h, tinto(im, '#f7a81b'), 0.82) }),
+    asrGiallo: dipinta(420, 400, 'asr.webp', (x, w, h, im) => { x.fillStyle = '#f0a51c'; x.fillRect(0, 0, w, h); alCentro(x, w, h, tinto(im, '#7d1429'), 0.8) }),
+    asrRosso: dipinta(420, 400, 'asr.webp', (x, w, h, im) => { x.fillStyle = '#7d1429'; x.fillRect(0, 0, w, h); alCentro(x, w, h, tinto(im, '#f0a51c'), 0.8) }),
+    spqr: dipinta(480, 320, null, (x, w, h) => { x.fillStyle = '#8c1428'; x.fillRect(0, 0, w, h); x.strokeStyle = x.fillStyle = '#f0b429'; x.lineWidth = 10; x.strokeRect(18, 18, w - 36, h - 36); x.font = '148px Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('SPQR', w / 2, h / 2 + 8, w - 70) }),
+    ago: dipinta(480, 320, null, (x, w, h) => { x.fillStyle = '#f4efe4'; x.fillRect(0, 0, w, h); x.fillStyle = '#8c1428'; x.fillRect(0, 0, w, 40); x.fillStyle = '#f0a51c'; x.fillRect(0, h - 40, w, 40); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#1b1512'; x.font = '110px Satisfy'; x.fillText('Agostino', w / 2, 116); x.fillStyle = '#8c1428'; x.font = '116px "Russo One"'; x.fillText('10', w / 2, 218) }),
+    topo: dipinta(640, 400, null, (x, w, h) => { // la bandiera del derby del 6 aprile 2024
+      x.fillStyle = '#eef1f2'; x.fillRect(0, 0, w, h); x.fillStyle = '#6fb6e6'; x.fillRect(w * 0.52, 0, w, h); x.fillStyle = '#15171a'; x.strokeStyle = '#15171a'; x.lineCap = 'round'
+      x.beginPath(); x.moveTo(500, 196); x.bezierCurveTo(470, 90, 300, 76, 236, 140); x.bezierCurveTo(200, 146, 150, 180, 116, 222); x.bezierCurveTo(150, 246, 200, 244, 240, 236); x.bezierCurveTo(300, 282, 450, 284, 500, 196); x.fill()
+      for (const [a, b] of [[226, 128], [258, 112]]) { x.beginPath(); x.ellipse(a, b, 27, 33, -0.4, 0, 7); x.fill() }
+      x.lineWidth = 13; x.beginPath(); x.moveTo(488, 214); x.bezierCurveTo(560, 270, 590, 170, 540, 110); x.bezierCurveTo(520, 80, 560, 50, 610, 66); x.stroke()
+      x.lineWidth = 15; for (const [a, b, c, d] of [[262, 240, 240, 296], [300, 256, 296, 306], [416, 262, 436, 306], [450, 246, 484, 292]]) { x.beginPath(); x.moveTo(a, b); x.lineTo(c, d); x.lineTo(c - 22, d + 6); x.stroke() }
+      x.lineWidth = 3; for (const k of [-14, 0, 14]) { x.beginPath(); x.moveTo(134, 218); x.lineTo(76, 212 + k * 1.6); x.stroke() }
+      x.fillStyle = '#eef1f2'; x.beginPath(); x.arc(186, 190, 7, 0, 7); x.fill(); x.fillStyle = '#8c1428'; x.fillRect(18, 318, 270, 64); x.fillStyle = '#f7a81b'; x.font = '44px "Russo One"'; x.textAlign = 'center'; x.fillText('ANTI LAZIO', 153, 366) }),
+  })
+  for (const [tipo, g, f, w, prop] of [['lupetto', 3.4, 19, 3, 1.5], ['asrGiallo', 12.6, 15, 2.6, 1.05], ['spqr', -4.4, 26, 2.9, 1.5], ['ago', 16.4, 29, 2.9, 1.5], ['asrRosso', -15.5, 17, 2.7, 1.05], ['lupetto', 20, 49, 3.1, 1.5], ['asrGiallo', -13, 50, 2.7, 1.05], ['spqr', 26.5, 60, 3, 1.5], ['ago', -27, 47, 3, 1.5], ['asrRosso', 14.6, 53, 2.6, 1.05]]) bandiere.push(bandiera(g, f, tipo, w, w + 2.1, prop, 0.42))
+  // Mancini sulla pista, sotto la Sud, con la bandiera del topo
+  const mancini = nostri.omino({ pelle: '#d3a27f', capelli: '#2a1c14', barba: true, canta: true, maglia: '#a5182e', corti: '#eeeae6', calze: '#17171b', scarpe: '#d7e02a', mani: [new THREE.Vector3(0.05, 1.36, 0.33), new THREE.Vector3(-0.03, 1.08, 0.31)] })
+  mancini.position.set(-14, 0, 83.5); scene.add(mancini)
+  { const nome = tela(300, 340, (x, w) => { x.fillStyle = '#f7ead0'; x.textAlign = 'center'; x.font = '46px "Russo One"'; x.fillText('MANCINI', w / 2, 60, 280); x.font = '230px "Russo One"'; x.fillText('23', w / 2, 266) }), m = new THREE.Mesh(new THREE.CylinderGeometry(0.212, 0.196, 0.42, 14, 1, true, Math.PI - 0.95, 1.9).scale(1.12, 1, 0.76), new THREE.MeshLambertMaterial({ map: nome, transparent: true, emissive: '#ffffff', emissiveMap: nome, emissiveIntensity: 0.2 })); m.position.y = 1.19; mancini.add(m) }
+  const delTopo = bandiera(0, 1, 'topo', 3.5, 4.5, 1.6, 0.36); delTopo.position.copy(mancini.position).add(new THREE.Vector3(0, 1.22, 0.33)); delTopo.userData.y = 0.15; bandiere.push(delTopo)
+  const coreo = creaCoreografie({ scene, cartella: base + 'img/', tempo, leggero })
   const grandi = bandiere.map(b => b.position.clone())
   for (let i = 0; i < (leggero ? 24 : 44); i++) {
     const f = scegli(file), g = -40 + caso() * 80; if (!P.libero(g, f) || (Math.abs(g - (f < 40 ? 7 : 10.75)) < 2.6) || (f > 34 && f < 40)) continue
@@ -515,23 +566,30 @@ export function creaOlimpico(canvas, { leggero }) {
 
   // la luce dello stadio in fondo alla scalinata: si spegne quando ci arrivi
   const luce = new THREE.Sprite(new THREE.SpriteMaterial({ map: fiamma, color: '#ffc890', transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, fog: false }))
-  luce.position.set(...P.punto(N.g, 82.9, 15.9)); luce.scale.set(9, 7, 1); scene.add(luce)
+  luce.position.set(...P.punto(N.g, 82.9, 15.9)); luce.scale.set(15, 8, 1); scene.add(luce)
+  for (const g of [nostri.gruppo, nostri.parete]) g.traverse(m => m.userData.azione && toccabili.push(m))
+  const raggio = new THREE.Raycaster(), mirino = new THREE.Vector2(); let fovBase = 60
   const api = {
-    renderer, scene, camera, noi, sporco: true, sporca() { api.sporco = true },
-    taglia(w, h) { renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w / h < 0.8 ? 72 : 60; camera.updateProjectionMatrix() },
+    renderer, scene, camera, noi, nostri, coreo, muraleP, fovBase: () => fovBase, sporco: true, avvisa: null, sporca() { api.sporco = true; api.avvisa?.() },
+    taglia(w, h) { renderer.setSize(w, h, false); camera.aspect = w / h; fovBase = camera.fov = w / h < 0.8 ? 72 : 60; camera.updateProjectionMatrix(); nostri.inquadra(w / h, fovBase) },
+    zoom(k) { const f = fovBase * k; if (Math.abs(f - camera.fov) > 0.01) { camera.fov = f; camera.updateProjectionMatrix() } },
+    // cosa c'e' sotto il dito o il puntatore (coordinate da -1 a 1)
+    tocca(x, y, lontano = 9) { raggio.setFromCamera(mirino.set(x, y), camera); raggio.far = lontano; return raggio.intersectObjects(toccabili, false)[0]?.object.userData.azione },
     qualita(k) { renderer.setPixelRatio(Math.min(devicePixelRatio, leggero ? 1.5 : 1.75) * k) },
     disegna(t, fumo, foga) {
       tempo.value = t; salto.value = foga
       const dl = camera.position.distanceTo(luce.position), dietro = Math.hypot(camera.position.x, camera.position.z - P.CENTRO) > 83
       luce.visible = dietro && camera.position.y < 17; luce.material.opacity = 0.85 * THREE.MathUtils.smoothstep(dl, 1.5, 9)
-      for (const b of bandiere) { const u = b.userData, q = t * u.v + u.f; b.rotation.set(Math.sin(q * 2) * 0.13, u.y + Math.sin(q - 0.7) * 0.5, Math.sin(q) * u.k) }
+      nostri.gruppo.visible = camera.position.distanceToSquared(nostri.gruppo.children[0].position) < 2500; if (nostri.gruppo.visible) nostri.muovi(t)
+      for (const s of copribili) s.visible = coreo.k < 0.6
+      for (const b of bandiere) { const u = b.userData, q = t * u.v + u.f; b.rotation.set(Math.sin(q * 2) * 0.13, u.y + Math.sin(q - 0.7) * 0.5, Math.sin(q) * u.k); if (b !== delTopo) b.scale.setScalar(Math.max(0.001, 1 - coreo.k * 1.6)) } // con la coreografia su, le bandiere si abbassano
       for (const s of torce) s.scale.setScalar(4.2 + Math.sin(t * 17 + s.userData.f) * 0.5 + Math.sin(t * 29 + s.userData.f * 3) * 0.4)
       for (const s of sbuffi) {
         const u = s.userData, k = (u.f + t * u.v) % 1, [g, r, y, forza] = u.e, p = P.punto(g, r, y)
         s.position.set(p[0] + u.dx * (2 + k * 14), p[1] + 1 + k * u.sale, p[2] + u.dz * (2 + k * 8) - k * 5)
         s.scale.setScalar(2 + k * u.cresce)
         const d = s.position.distanceTo(camera.position)
-        s.material.opacity = Math.sin(Math.PI * Math.pow(k, 0.6)) * 0.95 * fumo * forza * THREE.MathUtils.smoothstep(d, 3, 11)
+        s.material.opacity = Math.sin(Math.PI * Math.pow(k, 0.6)) * 0.95 * fumo * (1 - 0.8 * coreo.k) * forza * THREE.MathUtils.smoothstep(d, 3, 11)
       }
       renderer.render(scene, camera)
     },

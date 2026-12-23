@@ -115,10 +115,67 @@ h2 { font: 400 clamp(1.7rem, 4.2vw, 3.5rem)/1.04 var(--titoli); letter-spacing: 
 #striscione { width: min(100vw, 84rem); max-width: none; aspect-ratio: 2000 / 330; pointer-events: none; }
 .arrivo p { font-size: 1.1rem; font-weight: 700; padding-inline: 1rem; }
 
+/* ---------- Oggetti da toccare nello stadio ---------- */
+.tocca { cursor: pointer; }
+.agganci { position: fixed; inset: 0; z-index: 5; pointer-events: none; }
+.aggancio { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); padding: .55rem .85rem; min-height: 2.75rem; font-size: .95rem; pointer-events: auto; white-space: nowrap; }
+.aggancio:active { transform: translate(-50%, calc(-50% + 2px)); }
+.aggancio[hidden] { display: none; }
+button.bottone { border: 0; cursor: pointer; }
+.bottone.chiaro { background: var(--panna); }
+.bottone.chiaro:hover { background: var(--giallo); }
+.testata nav button { background: none; border: 0; color: inherit; font: inherit; font-weight: 700; cursor: pointer; pointer-events: auto; }
+
+/* ---------- Scelta della coreografia ---------- */
+.coreografie {
+  position: fixed; z-index: 6; left: 50%; bottom: max(1.25rem, 3svh); translate: -50% 0; width: max-content; max-width: calc(100vw - 2rem);
+  background: var(--notte); opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s, bottom .3s;
+}
+.coreografie.visibile { opacity: 1; visibility: visible; }
+.coreografie.alta { bottom: calc(max(1.5rem, 4svh) + 4rem); }
+.coreografie p { padding: .55rem 1rem .5rem; min-height: 2.6rem; }
+.coreografie b { font: 400 1.05rem/1.3 var(--titoli); color: var(--giallo); margin-right: .4rem; }
+.coreografie div { display: grid; grid-template-columns: repeat(9, 1fr); }
+.coreografie button { min-height: 2.75rem; padding: 0 .95rem; border: 0; background: var(--bordeaux); color: var(--panna); font: 400 1rem/1 var(--titoli); cursor: pointer; }
+.coreografie button:hover { background: var(--rosso); }
+.coreografie button[aria-pressed=true] { background: var(--giallo); color: var(--notte); }
+.coreografie button:focus-visible { outline-offset: -4px; outline-color: var(--panna); }
+
+/* ---------- Finestra: adesivi, loghi, materiale ---------- */
+#scheda { margin: auto; width: min(62rem, calc(100vw - 2rem)); max-height: calc(100dvh - 3rem); padding: clamp(1.1rem, 3vw, 2.25rem); border: 0; background: var(--bordeaux); color: var(--panna); overflow: auto; overscroll-behavior: contain; }
+#scheda::backdrop { background: rgb(20 3 7 / .72); }
+#scheda h2 { font-size: clamp(1.6rem, 4vw, 2.6rem); padding-right: 6rem; outline: 0; }
+#scheda h3 { font: 400 1.35rem/1.2 var(--titoli); margin-top: 2rem; }
+.chiudi { position: sticky; float: right; top: 0; z-index: 1; min-height: 2.75rem; padding: 0 1rem; border: 0; background: var(--notte); color: var(--panna); font: 400 1rem/1 var(--titoli); cursor: pointer; }
+.linguette { display: flex; margin-top: 1rem; }
+.linguette button { min-height: 2.75rem; padding: 0 1.3rem; border: 0; background: var(--notte); color: var(--panna); font: 400 1.05rem/1 var(--titoli); cursor: pointer; }
+.linguette button[aria-pressed=true] { background: var(--giallo); color: var(--notte); }
+.griglia { list-style: none; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); margin-top: 1.2rem; }
+.griglia button { width: 100%; height: 100%; display: grid; grid-template-rows: 9rem auto; gap: .5rem; border: 0; background: none; color: inherit; font: 700 .95rem/1.3 var(--testo); cursor: pointer; }
+.griglia img { width: 100%; height: 100%; object-fit: contain; transition: rotate .15s; }
+.griglia.adesivi button:hover img { rotate: -4deg; }
+.griglia.loghi img { background: var(--panna); padding: .7rem; }
+.uno { display: grid; grid-template-columns: 1.2fr 1fr; gap: clamp(1rem, 3vw, 2.25rem); align-items: center; margin-top: 1.25rem; }
+.uno > img { width: 100%; max-height: 56dvh; object-fit: contain; }
+.uno.logo > img { background: var(--panna); padding: 1.25rem; }
+.scarica { display: grid; gap: .8rem; justify-items: start; }
+.scarica .prezzo { font: 400 2.6rem/1 var(--titoli); color: var(--giallo); }
+.indietro { min-height: 2.75rem; border: 0; background: none; color: inherit; font: 700 1rem/1 var(--testo); text-decoration: underline; text-underline-offset: .25em; cursor: pointer; }
+
 @media (max-width: 760px) {
+  .uno { grid-template-columns: 1fr; }
+  .uno > img { max-height: 40dvh; }
+  .griglia { grid-template-columns: repeat(2, 1fr); }
+  .griglia button { grid-template-rows: 8rem auto; }
+  .coreografie { width: calc(100vw - 2rem); text-align: center; }
+  .coreografie p { min-height: 4rem; }
+  .coreografie p span { display: block; font-size: .92rem; }
+  .coreografie div { grid-template-columns: repeat(5, 1fr); }
+  .coreografie button { padding: 0; }
+  .coreografie.alta { bottom: calc(max(1.5rem, 4svh) + 7rem); }
   body { font-size: 1rem; }
-  .testata a { font-size: .95rem; }
-  .testata nav { gap: .9rem; }
+  .testata :is(a, nav button) { font-size: .9rem; }
+  .testata nav { gap: .7rem; }
   .contatore { font-size: 0; }
   .contatore b { font-size: 2.1rem; }
   .etichetta span { font-size: .85rem; }
@@ -133,13 +190,17 @@ h2 { font: 400 clamp(1.7rem, 4.2vw, 3.5rem)/1.04 var(--titoli); letter-spacing: 
   #striscione { width: min(80vw, 24rem); aspect-ratio: 1000 / 820; }
 }
 
+/* nello stadio in 3D queste tre parti sono dipinte sui gradini e sul muro: qui restano per chi usa un lettore di schermo */
+.sale :is(#tappa-chi, #tappa-coro, #tappa-materiale) .quadro { width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); opacity: 1; }
+.sale .ordina :is(a, button) { display: none; }
+
 /* ---------- Versione ferma: movimento ridotto, schermi bassi, testo ingrandito, niente 3D ---------- */
 html:not(.sale) .tappa { height: auto; }
 html:not(.sale) .quadro { position: relative; height: auto; opacity: 1 !important; transform: none !important; padding-block: 5rem; }
 html:not(.sale) .quadro > * { pointer-events: auto; }
 html:not(.sale) .quadro-ingresso { min-height: 100svh; }
 html:not(.sale) .ancora { top: 0 !important; }
-html:not(.sale) :is(.contatore, .guarda, .etichetta) { display: none; }
+html:not(.sale) :is(.contatore, .guarda, .etichetta, .agganci, .coreografie) { display: none; }
 html:not(.sale) .telo::before, html:not(.sale) .telo::after { height: calc(100% + 4rem); }
 html:not(.sale) .testata { position: absolute; }
 html:not(.sale) .testata nav { margin-left: auto; }
