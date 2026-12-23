@@ -36,7 +36,7 @@ class Quadri { // accumula quadrilateri in un'unica geometria
   }
 }
 
-export function creaOlimpico(canvas, { leggero, testi }) {
+export function creaOlimpico(canvas, { leggero }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
   renderer.setPixelRatio(Math.min(devicePixelRatio, leggero ? 1.5 : 1.75))
   renderer.toneMapping = THREE.ACESFilmicToneMapping
@@ -49,7 +49,7 @@ export function creaOlimpico(canvas, { leggero, testi }) {
   const fari = new THREE.DirectionalLight('#fff3df', 2.1); fari.position.set(30, 70, -60); scene.add(fari)
   const carica = (n, poi) => { const t = new THREE.TextureLoader().load(base + 'img/' + n, t => { poi?.(t); api.sporca() }); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t }
   const tempo = { value: 0 }, salto = { value: 0.3 }, toccabili = []
-  const nostri = creaNostri({ cartella: base + 'img/', carica, sporca: () => api.sporca(), tempo, leggero, testi }); scene.add(nostri.gruppo, nostri.parete, ...nostri.dipinte.map(d => d.mesh))
+  const nostri = creaNostri({ cartella: base + 'img/', carica, sporca: () => api.sporca(), tempo, leggero }); scene.add(nostri.gruppo, nostri.parete)
 
   // ---------- gradinate ----------
   const giro = P.anello(leggero ? 62 : 93, 30)
@@ -375,7 +375,7 @@ export function creaOlimpico(canvas, { leggero, testi }) {
   const postoNoi = P.NOI.scalaSopra + (0.98 / P.raggio(61)) * 57.296
   const daScala = (g, f) => ((g - (f < 40 ? P.NOI.scalaSotto : P.NOI.scalaSopra)) * P.raggio(f)) / 57.296 // metri dalla nostra scala
   // posti lasciati al gruppo, e un po' d'aria dove la camera si abbassa sui gradini o sul seggiolino
-  const riservato = (g, f) => { const m = daScala(g, f); return nostri.occupato(g, f) || (f === 60 && Math.abs(m - 0.98) < 0.62) || ([12, 27].some(q => f > q - 5 && f < q + 4) && Math.abs(m) < 2.4) || (f > 54 && f < 61 && Math.abs(m) < 3.1) || (f > 32 && f < 39 && Math.abs(g - 12.65) < 1.75) }
+  const riservato = (g, f) => { const m = daScala(g, f); return nostri.occupato(g, f) || (f === 60 && Math.abs(m - 0.98) < 0.62) || (f > 54 && f < 61 && Math.abs(m) < 3.1) || (f > 32 && f < 39 && Math.abs(g - 12.65) < 1.75) }
   const vicini = [], lontani = [], vuoti = [], limite = leggero ? [3.5, 15.5] : [-1, 18.5]
   const passo = leggero ? 0.54 : 0.5
   for (const f of file) {
@@ -522,21 +522,14 @@ export function creaOlimpico(canvas, { leggero, testi }) {
     asrRosso: dipinta(420, 400, 'asr.webp', (x, w, h, im) => { x.fillStyle = '#7d1429'; x.fillRect(0, 0, w, h); alCentro(x, w, h, tinto(im, '#f0a51c'), 0.8) }),
     spqr: dipinta(480, 320, null, (x, w, h) => { x.fillStyle = '#8c1428'; x.fillRect(0, 0, w, h); x.strokeStyle = x.fillStyle = '#f0b429'; x.lineWidth = 10; x.strokeRect(18, 18, w - 36, h - 36); x.font = '148px Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('SPQR', w / 2, h / 2 + 8, w - 70) }),
     ago: dipinta(480, 320, null, (x, w, h) => { x.fillStyle = '#f4efe4'; x.fillRect(0, 0, w, h); x.fillStyle = '#8c1428'; x.fillRect(0, 0, w, 40); x.fillStyle = '#f0a51c'; x.fillRect(0, h - 40, w, 40); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#1b1512'; x.font = '110px Satisfy'; x.fillText('Agostino', w / 2, 116); x.fillStyle = '#8c1428'; x.font = '116px "Russo One"'; x.fillText('10', w / 2, 218) }),
-    topo: dipinta(640, 400, null, (x, w, h) => { // la bandiera del derby del 6 aprile 2024
-      x.fillStyle = '#eef1f2'; x.fillRect(0, 0, w, h); x.fillStyle = '#6fb6e6'; x.fillRect(w * 0.52, 0, w, h); x.fillStyle = '#15171a'; x.strokeStyle = '#15171a'; x.lineCap = 'round'
-      x.beginPath(); x.moveTo(500, 196); x.bezierCurveTo(470, 90, 300, 76, 236, 140); x.bezierCurveTo(200, 146, 150, 180, 116, 222); x.bezierCurveTo(150, 246, 200, 244, 240, 236); x.bezierCurveTo(300, 282, 450, 284, 500, 196); x.fill()
-      for (const [a, b] of [[226, 128], [258, 112]]) { x.beginPath(); x.ellipse(a, b, 27, 33, -0.4, 0, 7); x.fill() }
-      x.lineWidth = 13; x.beginPath(); x.moveTo(488, 214); x.bezierCurveTo(560, 270, 590, 170, 540, 110); x.bezierCurveTo(520, 80, 560, 50, 610, 66); x.stroke()
-      x.lineWidth = 15; for (const [a, b, c, d] of [[262, 240, 240, 296], [300, 256, 296, 306], [416, 262, 436, 306], [450, 246, 484, 292]]) { x.beginPath(); x.moveTo(a, b); x.lineTo(c, d); x.lineTo(c - 22, d + 6); x.stroke() }
-      x.lineWidth = 3; for (const k of [-14, 0, 14]) { x.beginPath(); x.moveTo(134, 218); x.lineTo(76, 212 + k * 1.6); x.stroke() }
-      x.fillStyle = '#eef1f2'; x.beginPath(); x.arc(186, 190, 7, 0, 7); x.fill(); x.fillStyle = '#8c1428'; x.fillRect(18, 318, 270, 64); x.fillStyle = '#f7a81b'; x.font = '44px "Russo One"'; x.textAlign = 'center'; x.fillText('ANTI LAZIO', 153, 366) }),
   })
   for (const [tipo, g, f, w, prop] of [['lupetto', 3.4, 19, 3, 1.5], ['asrGiallo', 12.6, 15, 2.6, 1.05], ['spqr', -4.4, 26, 2.9, 1.5], ['ago', 16.4, 29, 2.9, 1.5], ['asrRosso', -15.5, 17, 2.7, 1.05], ['lupetto', 20, 49, 3.1, 1.5], ['asrGiallo', -13, 50, 2.7, 1.05], ['spqr', 26.5, 60, 3, 1.5], ['ago', -27, 47, 3, 1.5], ['asrRosso', 14.6, 53, 2.6, 1.05]]) bandiere.push(bandiera(g, f, tipo, w, w + 2.1, prop, 0.42))
   // Mancini sulla pista, sotto la Sud, con la bandiera del topo
   const mancini = nostri.omino({ pelle: '#d3a27f', capelli: '#2a1c14', barba: true, canta: true, maglia: '#a5182e', corti: '#eeeae6', calze: '#17171b', scarpe: '#d7e02a', mani: [new THREE.Vector3(0.05, 1.36, 0.33), new THREE.Vector3(-0.03, 1.08, 0.31)] })
   mancini.position.set(-14, 0, 83.5); scene.add(mancini)
   { const nome = tela(300, 340, (x, w) => { x.fillStyle = '#f7ead0'; x.textAlign = 'center'; x.font = '46px "Russo One"'; x.fillText('MANCINI', w / 2, 60, 280); x.font = '230px "Russo One"'; x.fillText('23', w / 2, 266) }), m = new THREE.Mesh(new THREE.CylinderGeometry(0.212, 0.196, 0.42, 14, 1, true, Math.PI - 0.95, 1.9).scale(1.12, 1, 0.76), new THREE.MeshLambertMaterial({ map: nome, transparent: true, emissive: '#ffffff', emissiveMap: nome, emissiveIntensity: 0.2 })); m.position.y = 1.19; mancini.add(m) }
-  const delTopo = bandiera(0, 1, 'topo', 3.5, 4.5, 1.6, 0.36); delTopo.position.copy(mancini.position).add(new THREE.Vector3(0, 1.22, 0.33)); delTopo.userData.y = 0.15; bandiere.push(delTopo)
+  // la bandiera vera del derby del 6 aprile 2024, ritagliata dalla foto
+  const delTopo = bandiera(0, 1, 'topo.webp', 3.6, 4.7, 768 / 612, 0.36); stoffe['topo.webp'].alphaTest = 0.5; delTopo.position.copy(mancini.position).add(new THREE.Vector3(0, 1.22, 0.33)); delTopo.userData.y = 0.15; bandiere.push(delTopo)
   const coreo = creaCoreografie({ scene, cartella: base + 'img/', tempo, leggero })
   const grandi = bandiere.map(b => b.position.clone())
   for (let i = 0; i < (leggero ? 24 : 44); i++) {
@@ -571,7 +564,7 @@ export function creaOlimpico(canvas, { leggero, testi }) {
   const raggio = new THREE.Raycaster(), mirino = new THREE.Vector2(); let fovBase = 60
   const api = {
     renderer, scene, camera, noi, nostri, coreo, muraleP, fovBase: () => fovBase, sporco: true, avvisa: null, sporca() { api.sporco = true; api.avvisa?.() },
-    taglia(w, h) { renderer.setSize(w, h, false); camera.aspect = w / h; fovBase = camera.fov = w / h < 0.8 ? 72 : 60; camera.updateProjectionMatrix(); nostri.inquadra(w / h, fovBase) },
+    taglia(w, h) { renderer.setSize(w, h, false); camera.aspect = w / h; fovBase = camera.fov = w / h < 0.8 ? 72 : 60; camera.updateProjectionMatrix(); },
     zoom(k) { const f = fovBase * k; if (Math.abs(f - camera.fov) > 0.01) { camera.fov = f; camera.updateProjectionMatrix() } },
     // cosa c'e' sotto il dito o il puntatore (coordinate da -1 a 1)
     tocca(x, y, lontano = 9) { raggio.setFromCamera(mirino.set(x, y), camera); raggio.far = lontano; return raggio.intersectObjects(toccabili, false)[0]?.object.userData.azione },
@@ -582,7 +575,7 @@ export function creaOlimpico(canvas, { leggero, testi }) {
       luce.visible = dietro && camera.position.y < 17; luce.material.opacity = 0.85 * THREE.MathUtils.smoothstep(dl, 1.5, 9)
       nostri.gruppo.visible = camera.position.distanceToSquared(nostri.gruppo.children[0].position) < 2500; if (nostri.gruppo.visible) nostri.muovi(t)
       for (const s of copribili) s.visible = coreo.k < 0.6
-      for (const b of bandiere) { const u = b.userData, q = t * u.v + u.f; b.rotation.set(Math.sin(q * 2) * 0.13, u.y + Math.sin(q - 0.7) * 0.5, Math.sin(q) * u.k); if (b !== delTopo) b.scale.setScalar(Math.max(0.001, 1 - coreo.k * 1.6)) } // con la coreografia su, le bandiere si abbassano
+      for (const b of bandiere) { const u = b.userData, q = t * u.v + u.f; b.rotation.set(Math.sin(q * 2) * 0.13, u.y + Math.sin(q - 0.7) * 0.5, Math.sin(q) * u.k); b.scale.setScalar(b === delTopo ? 1 - coreo.k * 0.45 : Math.max(0.001, 1 - coreo.k * 1.6)) } // con la coreografia su, le bandiere si abbassano
       for (const s of torce) s.scale.setScalar(4.2 + Math.sin(t * 17 + s.userData.f) * 0.5 + Math.sin(t * 29 + s.userData.f * 3) * 0.4)
       for (const s of sbuffi) {
         const u = s.userData, k = (u.f + t * u.v) % 1, [g, r, y, forza] = u.e, p = P.punto(g, r, y)

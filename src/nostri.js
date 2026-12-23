@@ -40,7 +40,7 @@ function nastro(punti, larghi, u0 = 0, u1 = 1) { // striscia di stoffa lungo una
   return foglio(n * 3, 1, (a, b) => { const t = a * n, i = Math.min(n - 1, Math.floor(t)), k = t - i; return punti[i].clone().lerp(punti[i + 1], k).addScaledVector(larghi[i].clone().lerp(larghi[i + 1], k), b - 0.5) }, (a, b) => [lerp(u0, u1, a), b])
 }
 
-export function creaNostri({ cartella, carica, sporca, tempo, leggero, testi }) {
+export function creaNostri({ cartella, carica, sporca, tempo, leggero }) {
   const tela = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); f(x, w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.ridipingi = () => { x.clearRect(0, 0, w, h); f(x, w, h); t.needsUpdate = true; sporca() }; return t }
   const immagine = (n, poi) => { const i = new Image(); i.onload = () => poi(i); i.src = cartella + n; return i }
 
@@ -181,57 +181,12 @@ export function creaNostri({ cartella, carica, sporca, tempo, leggero, testi }) 
   { const t = tela(512, 800, (x, w, h) => { x.fillStyle = '#fab906'; x.fillRect(0, 0, w, h); x.fillStyle = '#95172e'; x.textAlign = 'center'; x.lineWidth = 26; x.strokeStyle = '#95172e'; x.beginPath(); x.roundRect(136, 90, 240, 240, 66); x.stroke(); x.beginPath(); x.arc(256, 210, 58, 0, 7); x.stroke(); x.beginPath(); x.arc(322, 146, 15, 0, 7); x.fill(); x.font = '66px "Russo One"'; x.fillText('@gradino61', w / 2, 470, w - 50); x.font = '62px Satisfy'; x.fillText('Per ordinare', w / 2, 610); x.fillText('scrivici qui', w / 2, 690) }); attacca(0.85, 15.29, 0.78, 1.19, new THREE.MeshLambertMaterial({ map: t, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 0.3 }), 'instagram') }
   const davantiMuro = (aspetto, fov) => { const t = Math.tan((fov * Math.PI) / 360), d = Math.max(2.3, muro.mezzo / (t * aspetto)); return { occhio: sulMuro(0, 15.6, d), mira: sulMuro(0, 15.42) } }
 
-  // ---------- scritte dipinte sui gradini: tornano dritte dal punto in cui si abbassa la camera ----------
-  const FOGLIO = [1.28, 2.15], INCL = 0.87
-  const vernice = (sfondo, f) => tela(1024, 1720, (x, w, h) => {
-    x.fillStyle = sfondo; x.fillRect(0, 0, w, h); f(x, w, h)
-    x.globalCompositeOperation = 'destination-out' // vernice consumata sui bordi
-    let k = 7; const caso = () => ((k = (k * 16807) % 2147483647) / 2147483647)
-    for (let i = 0; i < 420; i++) { const lato = i % 4, d = caso() ** 3 * 46, l = caso(); x.globalAlpha = 0.5 + caso() * 0.5; x.beginPath(); x.ellipse(lato < 2 ? (lato ? w - d : d) : l * w, lato < 2 ? l * h : lato === 2 ? d : h - d, 3 + caso() * 9, 2 + caso() * 6, caso() * 3, 0, 7); x.fill() }
-    x.globalAlpha = 1; x.globalCompositeOperation = 'source-over'
-  })
-  const aCapo = (x, t, l) => { const r = []; let c = ''; for (const p of t.trim().split(/\s+/)) { const n = c ? c + ' ' + p : p; if (x.measureText(n).width > l && c) { r.push(c); c = p } else c = n } r.push(c); return r }
-  let foto
-  const storia = vernice('#7b2029', (x, w) => {
-    let y = 128; x.textBaseline = 'alphabetic'; x.fillStyle = '#fff6e6'; x.font = '104px "Russo One"'
-    for (const r of aCapo(x, testi.titolo, w - 90)) { x.fillText(r, 48, y); y += 108 }
-    y -= 62; if (foto) x.drawImage(foto, 0, 40, foto.width, foto.height - 60, 48, y, w - 96, 500); y += 500 + 66
-    x.font = '500 47px "Exo 2"'; for (const p of testi.storia) { for (const r of aCapo(x, p, w - 96)) { x.fillText(r, 48, y); y += 58 } y += 22 }
-  })
-  foto = immagine('gruppo.webp', () => storia.ridipingi())
-  const coro = vernice('#f7b50c', (x, w) => {
-    x.textAlign = 'center'; x.fillStyle = '#95172e'; let y = 210
-    for (const t of testi.coro.slice(0, -1)) { x.font = '138px Satisfy'; for (const r of aCapo(x, t, w - 60)) { x.fillText(r, w / 2, y); y += 152 } y += 26 }
-    const [a, b] = [testi.coro.at(-1).replace(/\s+\S+$/, ''), testi.coro.at(-1).split(/\s+/).pop()]; y += 150; for (const t of [a, b]) { x.font = '100px "Russo One"'; const k = Math.min(3.1, (w - 90) / x.measureText(t).width); x.font = `${100 * k}px "Russo One"`; x.fillText(t, w / 2, y); y += 285 }
-  })
-  const G1 = P.NOI.scalaSotto, RAD = Math.PI / 180, fuori = v3(-Math.sin(G1 * RAD), 0, Math.cos(G1 * RAD)), guarda = fuori.clone().multiplyScalar(Math.cos(INCL)).setY(-Math.sin(INCL))
-  const dipinte = [[12, storia], [27, coro]].map(([f0, map]) => {
-    const p = [], n = [], mezzo = 0.9
-    for (let f = f0 - 3; f <= f0 + 5; f++) {
-      const r = P.raggio(f), y = P.quota(f), g = (q, r) => (q * mezzo / r) * 57.296, quad = (a, b, c, d, l) => { p.push(...a, ...b, ...c, ...a, ...c, ...d); for (let i = 0; i < 6; i++) n.push(l) }
-      const at = (q, r, y) => P.punto(G1 + g(q, r), r, y)
-      quad(at(-1, r - 0.024, y - 0.33), at(1, r - 0.024, y - 0.33), at(1, r - 0.024, y + 0.014), at(-1, r - 0.024, y + 0.014), 0.8)
-      quad(at(-1, r - 0.024, y + 0.014), at(1, r - 0.024, y + 0.014), at(1, r + 0.71, y + 0.014), at(-1, r + 0.71, y + 0.014), 1)
-    }
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); geo.setAttribute('aL', new THREE.Float32BufferAttribute(n, 1))
-    const centro = v3(...P.punto(G1, P.raggio(f0) + 0.36, P.quota(f0) + 0.01)), proj = new THREE.Matrix4()
-    const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({ side: THREE.DoubleSide, transparent: true, uniforms: { uM: { value: map }, uP: { value: proj } },
-      vertexShader: 'uniform mat4 uP; attribute float aL; varying vec4 vQ; varying float vL; void main(){ vQ = uP*vec4(position, 1.); vL = aL; gl_Position = projectionMatrix*viewMatrix*vec4(position, 1.); }',
-      fragmentShader: `uniform sampler2D uM; varying vec4 vQ; varying float vL; void main(){ vec2 q = vQ.xy/vQ.w*.5 + .5; if (vQ.w < 0. || q.x < 0. || q.x > 1. || q.y < 0. || q.y > 1.) discard; vec4 c = texture2D(uM, q); if (c.a < .06) discard; gl_FragColor = vec4(c.rgb*vL, c.a);\n#include <colorspace_fragment>\n}` }))
-    return { mesh, centro, occhio: v3(0, 0, 0), proj }
-  })
-  function inquadra(aspetto, fov) { // la distanza giusta dipende dallo schermo
-    const t = Math.tan((fov * RAD) / 2), d = Math.max(FOGLIO[1] / 2 / 0.84 / t, FOGLIO[0] / 2 / 0.94 / (t * aspetto))
-    for (const q of dipinte) {
-      q.occhio.copy(q.centro).addScaledVector(guarda, -d)
-      const c = new THREE.PerspectiveCamera(2 * Math.atan(FOGLIO[1] / 2 / d) / RAD, FOGLIO[0] / FOGLIO[1], 0.1, 20); c.position.copy(q.occhio); c.lookAt(q.centro); c.updateMatrixWorld(); q.proj.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)
-    }
-  }
+  const RAD = Math.PI / 180
   const avanti = v3(Math.sin(posto.g * RAD), 0, -Math.cos(posto.g * RAD)), scoccaCentro = sedia.position.clone().setY(posto.y + 0.545)
   const vicino = (aspetto, fov) => { const t = Math.tan((fov * RAD) / 2), d = Math.max(0.78, 0.262 / (t * aspetto)); return { occhio: scoccaCentro.clone().addScaledVector(avanti, d * 0.75).add(v3(0, d * 0.66, 0)), mira: scoccaCentro } }
 
   return {
-    gruppo, parete, sulMuro, omino, dipinte, inquadra, vicino, davantiMuro, occupato, posto, sedia, elenco, persone,
+    gruppo, parete, sulMuro, omino, vicino, davantiMuro, occupato, posto, sedia, elenco, persone,
     muovi(t) { for (const o of persone) { const u = o.userData; o.position.y = u.y + Math.abs(Math.sin(t * 3 + u.f)) * 0.045 * u.k; o.rotation.z = Math.sin(t * 1.5 + u.f) * 0.03 * u.k } },
   }
 }

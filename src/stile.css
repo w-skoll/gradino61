@@ -84,15 +84,7 @@ a { color: inherit; }
 .telo::after { right: -.7rem; }
 h2 { font: 400 clamp(1.7rem, 4.2vw, 3.5rem)/1.04 var(--titoli); letter-spacing: -.02em; text-wrap: balance; }
 
-.telo-chi { display: grid; grid-template-columns: 1.1fr 1fr; }
-.chi-testo { padding: clamp(1.25rem, 3.4vw, 3rem); display: grid; gap: 1rem; align-content: center; }
-.chi-testo h2 { margin-bottom: .4rem; }
-.chi-testo p { max-width: 34rem; }
-.chi-foto { width: 100%; height: 100%; object-fit: cover; object-position: 30% 50%; }
 
-.telo-coro { background: var(--giallo); color: var(--rosso); width: min(56rem, 100% - 1.5rem); padding: clamp(1.75rem, 5svh, 4rem) 1rem; }
-.coro { text-align: center; display: grid; gap: .1em; font: 400 clamp(1.45rem, min(4.6vw, 7svh), 3.6rem)/1.25 var(--mano); }
-.coro strong { font: 400 clamp(2.8rem, min(10.5vw, 17svh), 8.2rem)/1 var(--titoli); letter-spacing: -.03em; margin-top: .12em; }
 
 .telo-materiale { padding: clamp(1.1rem, 2.6vw, 2.25rem); display: grid; gap: clamp(.9rem, 2.4svh, 1.6rem); }
 .pezzi { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(.75rem, 1.8vw, 1.5rem); }
@@ -135,7 +127,7 @@ button.bottone { border: 0; cursor: pointer; }
 .coreografie.alta { bottom: calc(max(1.5rem, 4svh) + 4rem); }
 .coreografie p { padding: .55rem 1rem .5rem; min-height: 2.6rem; }
 .coreografie b { font: 400 1.05rem/1.3 var(--titoli); color: var(--giallo); margin-right: .4rem; }
-.coreografie div { display: grid; grid-template-columns: repeat(9, 1fr); }
+.coreografie div { display: grid; grid-template-columns: repeat(10, 1fr); }
 .coreografie button { min-height: 2.75rem; padding: 0 .95rem; border: 0; background: var(--bordeaux); color: var(--panna); font: 400 1rem/1 var(--titoli); cursor: pointer; }
 .coreografie button:hover { background: var(--rosso); }
 .coreografie button[aria-pressed=true] { background: var(--giallo); color: var(--notte); }
@@ -180,9 +172,6 @@ button.bottone { border: 0; cursor: pointer; }
   .contatore b { font-size: 2.1rem; }
   .etichetta span { font-size: .85rem; }
   .guarda { flex-direction: column; text-align: center; width: calc(100vw - 2rem); }
-  .telo-chi { grid-template-columns: 1fr; }
-  .chi-foto { height: 23svh; order: -1; }
-  .chi-testo { gap: .7rem; line-height: 1.45; }
   .pezzi { grid-template-columns: 1fr; gap: .6rem; }
   .pezzi li { grid-template-columns: min(28vw, 15svh) 1fr auto; align-items: center; gap: .9rem; }
   .pezzi img { grid-column: auto; height: auto; aspect-ratio: 1; }
@@ -190,8 +179,8 @@ button.bottone { border: 0; cursor: pointer; }
   #striscione { width: min(80vw, 24rem); aspect-ratio: 1000 / 820; }
 }
 
-/* nello stadio in 3D queste tre parti sono dipinte sui gradini e sul muro: qui restano per chi usa un lettore di schermo */
-.sale :is(#tappa-chi, #tappa-coro, #tappa-materiale) .quadro { width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); opacity: 1; }
+/* nello stadio in 3D il materiale sta appeso al muro: qui resta per chi usa un lettore di schermo */
+.sale #tappa-materiale .quadro { width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); opacity: 1; }
 .sale .ordina :is(a, button) { display: none; }
 
 /* ---------- Versione ferma: movimento ridotto, schermi bassi, testo ingrandito, niente 3D ---------- */

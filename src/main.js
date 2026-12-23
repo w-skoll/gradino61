@@ -14,13 +14,11 @@ const { clamp, lerp, smoothstep } = THREE.MathUtils
 // Percorso: T va da -3 (in fondo alla scalinata interna) a 5 (seduti al 61, girati verso il campo)
 // -3/-2 si sale verso la luce, -2/0 si esce, si scende in campo e ci si gira verso la curva,
 // 0-1 dal campo alla scala 19B, 1-2 file 1-38, 2-3 ballatoio, 3-4 file 41-61, 4-5 ci si gira
-// Soste: murale nel sottopassaggio, coreografie dal campo, due scritte sui gradini, muro del materiale, gruppo, seggiolino
+// Soste: murale nel sottopassaggio, coreografie dal campo, muro del materiale, gruppo, seggiolino
 const stretto = () => innerWidth / innerHeight < 0.8
-const SOSTA = { murale: -2.53, storia: 1.335, coro: 1.675, muro: 2.68, gruppo: 3.77, sedia: 4.02 }
+const SOSTA = { murale: -2.53, muro: 2.68, gruppo: 3.77, sedia: 4.02 }
 const tappe = [
   ['#ingresso', () => [[0, -3], [0.15, -3], [1, -2.57], [1.4, -2.49], [2.1, -2], [2.4, -1.94], [3.5, -1.1], [4.3, -0.55], [6, -0.42], [6.7, 0], [7.7, 1]], [-1, 0.45]],
-  ['#tappa-chi', () => [[0.35, 1.31], [1.4, 1.36]]],
-  ['#tappa-coro', () => [[0.15, 1.655], [1, 1.695]]],
   ['#tappa-materiale', () => [[0, 2], [0.65, 2.32], [1.25, 2.63], [2.25, 2.73], [2.75, 3], [3.3, 3.55]]],
   ['#tappa-arrivo', () => [[0.1, SOSTA.gruppo - 0.02], [1.3, SOSTA.gruppo + 0.02], [2, 4], [3.2, 4.04], [4.1, 5], [9, 5]], [5.5, 99]],
 ].map(([id, nodi, vista]) => ({ el: $(id), quadro: $(id + ' .quadro'), nodi, vista }))
@@ -105,7 +103,6 @@ function camera(t) {
   if (c > 0) pos.set(lerp(pos.x, CAMPO[0], c), lerp(pos.y, CAMPO[1], c) + Math.sin(c * Math.PI) * 5, lerp(pos.z, CAMPO[2], c))
   // voltandosi verso l'alto della curva si alza la testa
   guardaVerso(lerp(g * RAD + gira, 0, c) + giro.x, lerp(alza, 0.06, c) + giro.y + (1 - Math.cos(giro.x)) * 0.36 * (1 - c))
-  accosta(stadio.nostri.dipinte[0], gobba(t, 1.2, 1.31, 1.36, 1.46)); accosta(stadio.nostri.dipinte[1], gobba(t, 1.55, 1.655, 1.695, 1.79))
   accosta(viste.muro, gobba(t, 2.42, 2.63, 2.73, 2.95)); accosta(viste.sedia, gobba(t, SOSTA.gruppo + 0.06, 4, 4.04, 4.4))
   return P.filaDa(r)
 }
@@ -129,7 +126,6 @@ function creaAgganci() {
   const N = stadio.nostri, sopra = (i, y) => { const o = N.persone[i]; return new THREE.Vector3(o.position.x, o.userData.y + y, o.position.z) }, S = N.sedia.position
   const elenco = [
     ['Scarica i loghi', 'loghi', stadio.muraleP.clone().setY(stadio.muraleP.y - 0.75), -2.68, -2.35],
-    ['Seguici', 'instagram', null, 1.3, 1.375], ["Prendi l'adesivo", 'adesivo:io-ci-saro-giallo', null, 1.645, 1.71],
     ['Sciarpa', 'sciarpa', N.sulMuro(0, 16.5), 2.58, 2.8], ['Maglietta', 'maglietta', N.sulMuro(-0.85, 14.47), 2.58, 2.8], ['Cappellino', 'cappellino', N.sulMuro(0, 14.47), 2.58, 2.8], ['Ordina', 'instagram', N.sulMuro(0.85, 14.47), 2.58, 2.8],
     ['Sciarpa', 'sciarpa', sopra(4, 1.28), 3.62, 3.84], ['Cappellino', 'cappellino', sopra(5, 1.98), 3.62, 3.84],
     ['Scegli il tuo adesivo', 'adesivi', S.clone().setY(S.y + 0.02), 3.97, 4.1],
@@ -143,8 +139,7 @@ function segui(W, H) {
   for (const { b, p, da, a } of agganci) {
     const vede = T > da && T < a; if (b.hidden === vede) b.hidden = !vede
     if (!vede) continue
-    let x = W / 2, y = vh - b.offsetHeight / 2 - 22
-    if (p) { tmp.copy(p).project(stadio.camera); x = (tmp.x * 0.5 + 0.5) * W; y = (-tmp.y * 0.5 + 0.5) * H }
+    tmp.copy(p).project(stadio.camera); let x = (tmp.x * 0.5 + 0.5) * W, y = (-tmp.y * 0.5 + 0.5) * H
     const w = b.offsetWidth / 2 + 8; x = clamp(x, w, W - w); y = clamp(y, 84, vh - b.offsetHeight / 2 - 12)
     b.style.translate = `${x}px ${y}px`
   }
@@ -203,10 +198,10 @@ function quadro(ora) {
     t.quadro.style.visibility = ''
     if (t.el.id === 'tappa-arrivo') finale = o
   }
-  const cima = tappe[4].cima, sguardo = libero && s > cima + 4.05 * vh && finale < 0.25
+  const cima = tappe.at(-1).cima, sguardo = libero && s > cima + 4.05 * vh && finale < 0.25
   guarda.classList.toggle('visibile', sguardo)
   if (!sguardo && versoCampo) cambiaPosto(false)
-  stadio.disegna(tempo, T < -1.2 ? 0.25 : T < 1 ? 0.95 : T < 3.4 ? 0.55 : 1, finale > 0.3 ? 1 : T > 1.55 && T < 1.9 ? 0.9 : 0.4)
+  stadio.disegna(tempo, T < -1.2 ? 0.25 : T < 1 ? 0.95 : T < 3.4 ? 0.55 : 1, finale > 0.3 ? 1 : 0.4)
   segui(innerWidth, stadio.renderer.domElement.clientHeight)
   cartellino(T > -0.3 && T < 0.25, innerWidth, stadio.renderer.domElement.clientHeight)
   if (finale > 0.02) telo.disegna(tempo, finale)
@@ -253,7 +248,7 @@ $('#sali').addEventListener('click', e => {
   if (!attivo3d) return
   e.preventDefault(); ferma()
   // [tappa, schermate dall'inizio della tappa, secondi per arrivarci]: rallenta dove c'e' da leggere o da toccare
-  const strada = [[0, 1, 3.2], [0, 1.4, 2], [0, 2.1, 2.2], [0, 4.3, 5.5], [0, 6, 11], [0, 7.7, 5], [1, 0.35, 2], [1, 1.4, 8], [2, 0.15, 2], [2, 1, 4], [3, 0.65, 3], [3, 1.25, 1.8], [3, 2.25, 4.5], [4, 0.1, 4], [4, 1.3, 5], [4, 2, 1.8], [4, 3.2, 4], [4, 4.4, 4]].map(([i, u, d]) => [tappe[i].cima + u * vh, d])
+  const strada = [[0, 1, 3.2], [0, 1.4, 2], [0, 2.1, 2.2], [0, 4.3, 5.5], [0, 6, 11], [0, 7.7, 5], [1, 0, 6], [1, 0.65, 3], [1, 1.25, 1.8], [1, 2.25, 4.5], [2, 0.1, 4], [2, 1.3, 5], [2, 2, 1.8], [2, 3.2, 4], [2, 4.4, 4]].map(([i, u, d]) => [tappe[i].cima + u * vh, d])
   const via = strada.filter(([y]) => y > scrollY + 20); if (!via.length) return
   let da = scrollY, inizio = performance.now()
   const vai = ora => {
@@ -292,9 +287,7 @@ function adatta() {
   }
 }
 await Promise.all(['16px "Russo One"', '16px Satisfy', '500 16px "Exo 2"', '700 16px "Exo 2"'].map(f => document.fonts.load(f))).catch(() => {})
-const parole = s => [...document.querySelectorAll(s)].map(e => e.textContent.replace(/\s+/g, ' ').trim())
-const testi = { titolo: parole('#t-chi')[0], storia: parole('.chi-testo p'), coro: parole('.coro > *') } // dipinti sui gradini: si cambiano in index.html
-try { stadio = creaOlimpico($('#stadio'), { leggero, testi }); creaAgganci(); stadio.coreo.cambia = accendi; stadio.avvisa = () => { if (!attivo3d && !inCoda) inCoda = requestAnimationFrame(fotografa) } } catch (e) { console.warn('3D non disponibile, uso la versione ferma', e) }
+try { stadio = creaOlimpico($('#stadio'), { leggero }); creaAgganci(); stadio.coreo.cambia = accendi; stadio.avvisa = () => { if (!attivo3d && !inCoda) inCoda = requestAnimationFrame(fotografa) } } catch (e) { console.warn('3D non disponibile, uso la versione ferma', e) }
 adatta()
 if (attivo3d && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView()
 $('#stadio').classList.toggle('pronto', !!stadio)
