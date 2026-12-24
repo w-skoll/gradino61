@@ -14,7 +14,12 @@
   <meta property="og:image" content="https://w-skoll.github.io/gradino61/img/anteprima.jpg">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="preload" href="/font/russo-one.woff2" as="font" type="font/woff2" crossorigin>
-  <script>document.documentElement.className = 'sale'</script>
+  <link rel="preload" href="/font/exo2-500.woff2" as="font" type="font/woff2" crossorigin>
+  <script>
+    document.documentElement.className = 'sale'
+    // le persone dello stadio partono subito, senza aspettare il codice (stessa scelta di src/main.js)
+    for (const n of ['folla', 'gruppo']) { const l = document.createElement('link'); l.rel = 'preload'; l.as = 'fetch'; l.crossOrigin = 'anonymous'; l.href = '%BASE_URL%modelli/' + n + (matchMedia('(max-width: 760px), (pointer: coarse)').matches ? '-tel' : '') + '.bin'; document.head.append(l) }
+  </script>
   <link rel="stylesheet" href="/src/stile.css">
 </head>
 <body>

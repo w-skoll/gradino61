@@ -1,5 +1,6 @@
 // Gli adesivi del seggiolino: col mouse sopra si alza un angolo, al clic si staccano e vengono in primo piano, alla chiusura tornano al loro posto.
 import * as THREE from 'three'
+import { foto } from './immagini.js'
 
 const { lerp, clamp } = THREE.MathUtils
 const morbido = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x) }
@@ -7,7 +8,7 @@ const NU = 26, NV = 18, DAVANTI = 0.5 // metri dall'occhio quando e' in primo pi
 
 // posa(x, y, fuori) da' il punto del seggiolino per il punto x, y dell'adesivo, staccato di "fuori"
 export function creaStacca({ gruppo, sedia, cartella, sporca }) {
-  const tutti = [], caricatore = new THREE.TextureLoader()
+  const tutti = []
   const velo = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#14060a', transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false, toneMapped: false }))
   velo.renderOrder = 90; velo.visible = false; velo.frustumCulled = false; gruppo.add(velo)
   const fermo = matchMedia('(prefers-reduced-motion: reduce)')
@@ -72,7 +73,7 @@ export function creaStacca({ gruppo, sedia, cartella, sporca }) {
     stacca(a, riquadro) {
       if (aperto) aperto.via = false
       aperto = a; a.via = true; sopra = null; posto = riquadro
-      if (!a.grande) { a.grande = true; caricatore.load(`${cartella}seggiolino/${a.foto}.webp`, t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; a.mat.map = a.mat.emissiveMap = t; sporca() }) }
+      if (!a.grande) { a.grande = true; foto(`${cartella}seggiolino/${a.foto}.webp`, t => { a.mat.map = a.mat.emissiveMap = t; sporca() }) }
     },
     riattacca() { if (aperto) aperto.via = false; aperto = null },
     muovi(dt, camera, W, H, tempo) {

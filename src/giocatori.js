@@ -182,18 +182,20 @@ export function creaGiocatori({ scene, modelli, leggero, sporca }) {
       if (b.di && caccia.has(p) && b.di.i && dist(p, b) < 0.8 && p.fermo < 0 && caso() < dt * 1.6) { b.di.fermo = 0.5; prendi(p) }
     }
   }
-  const o = new THREE.Object3D(), zero = new THREE.Vector3()
+  const o = new THREE.Object3D(), tronco = new THREE.Frustum(), pv = new THREE.Matrix4(), palla_ = new THREE.Sphere(new THREE.Vector3(), 1.6)
   const api = {
     chi, palla, gruppo,
     // si gioca solo quando il campo si vede; evita = dove sta la camera, se e' in mezzo al campo
     aggiorna(dt, evita) { passo(Math.min(dt, 0.05), evita) },
-    disegna(camera) {
+    disegna(camera, occhio) { // occhio = la camera vera: chi e' fuori inquadratura non si disegna
+      if (occhio) { occhio.updateMatrixWorld(); tronco.setFromProjectionMatrix(pv.multiplyMatrices(occhio.projectionMatrix, occhio.matrixWorldInverse)) }
       mPalla.position.set(palla.x, palla.y, palla.z); mPalla.quaternion.copy(palla.gira)
       o.rotation.set(0, 0, 0); const conta = [0, 0]
       chi.concat(palla).forEach((p, i) => { o.position.set(p.x, Math.hypot(p.x, p.z) < 9.35 ? 0.062 : 0.012, p.z); o.scale.setScalar(p === palla ? 0.16 : 1); o.updateMatrix(); ombre.setMatrixAt(i, o.matrix) }); ombre.instanceMatrix.needsUpdate = true
       if (!reti) return
       for (const p of chi) {
-        const lontano = Math.hypot(p.x - camera.x, camera.y, p.z - camera.z) > (leggero ? 11 : 20) ? 1 : 0, m = reti[lontano], i = conta[lontano]++, g = m.geometry.attributes
+        if (occhio && !tronco.intersectsSphere((palla_.center.set(p.x, 1, p.z), palla_))) continue
+        const lontano = Math.hypot(p.x - camera.x, camera.y, p.z - camera.z) > (leggero ? 9 : 14) ? 1 : 0, m = reti[lontano], i = conta[lontano]++, g = m.geometry.attributes
         o.position.set(p.x, p.sq < 2 && Math.hypot(p.x, p.z) < 9.35 ? 0.05 : 0, p.z); o.rotation.y = p.a; o.scale.setScalar(p.s); o.updateMatrix(); m.setMatrixAt(i, o.matrix)
         const k = p.n * 5 + p.sq * 3
         g.moto.setXYZW(i, p.fase, p.corsa, Math.sin(Math.PI * Math.min(1, p.tiro)), 0); g.dati.setXYZW(i, p.sq === 2 ? 4 : p.i ? p.sq : p.sq + 2, p.n, k % 6, (k * 3) % 5)
@@ -202,5 +204,5 @@ export function creaGiocatori({ scene, modelli, leggero, sporca }) {
     },
   }
   for (let i = 0; i < 400; i++) passo(1 / 30, null) // si entra a partita gia' iniziata
-  api.disegna(zero); return api
+  api.disegna(new THREE.Vector3()); return api
 }

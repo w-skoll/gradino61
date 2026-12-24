@@ -8,6 +8,7 @@
 // corrieredellosport.it (2013, 2014, gennaio 2026), romatoday.it (maggio 2026).
 // Bandiera di Mancini (public/img/topo.webp): foto fornita dal gruppo.
 import * as THREE from 'three'
+import { foto as scarica } from './immagini.js'
 import * as P from './pianta.js'
 
 const GRADI = 124, Y0 = P.quota(1), ALTO = P.quota(75) - Y0
@@ -37,8 +38,7 @@ export function creaCoreografie({ scene, cartella, tempo, leggero }) {
   // si scarica una coreografia per volta, piu' la successiva
   const prendi = i => foto[i] ||= (() => {
     const f = { pronta: false }
-    f.curva = new THREE.TextureLoader().load(`${cartella}coreografie/${COREOGRAFIE[i].foto}.webp`, () => { f.pronta = true }, undefined, () => { delete foto[i] })
-    f.curva.colorSpace = THREE.SRGBColorSpace; f.curva.anisotropy = 8; return f
+    f.curva = scarica(`${cartella}coreografie/${COREOGRAFIE[i].foto}.webp`, () => { f.pronta = true }, () => { delete foto[i] }); return f
   })()
   const u = { uK: { value: 0 }, uT: tempo }
   const nebbia = 'gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(.044,.0103,.016), 1. - exp(-pow(vD*.0042, 2.)));\n#include <colorspace_fragment>'
@@ -93,12 +93,12 @@ export function creaCoreografie({ scene, cartella, tempo, leggero }) {
   function monta(i) {
     const f = foto[i]; cartoncini.material.uniforms.uM.value = disteso.material.uniforms.uM.value = f.curva
   }
-  prendi(PRIMA)
 
   // giro: si alzano, restano su, si abbassano, tocca alla prossima
   let k = 0, su = false, attesa = 0, prossima = PRIMA
   const api = {
     ora: -1, cambia: null, get k() { return k },
+    prepara() { prendi(PRIMA) }, // si scarica quando si e' quasi arrivati su
     scegli(i) { if (i === api.ora && su) { attesa = 0; return } prossima = i; su = false },
     aggiorna(dt, attivo) {
       if (!attivo) su = false

@@ -1,25 +1,46 @@
 // Le persone scolpite da strumenti/scolpisci.py: caricamento e materiali.
 import * as THREE from 'three'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { RUMORE, uRumore } from './rumore.js'
 
 export const SCALA = 2.2 // le posizioni sono salvate fra -1 e 1
 const ZONE = ['maglia', 'pelle', 'calzoni', 'scarpe', 'capelli', 'labbra', 'suola', 'sciarpa', 'bocca'] // stesso ordine dello script
 
-export async function caricaModelli(url) {
+// file fatti da strumenti/snellisci.mjs. "dopo" = aspetta quest'altra cosa prima di scaricare
+export async function caricaModelli(url, dopo) {
+  await dopo?.catch(() => {})
   const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`)
-  const b = await r.arrayBuffer(), n = new Uint32Array(b, 0, 1)[0], indice = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), forme = {}
-  for (const [nome, [da, v, i, lungo]] of Object.entries(indice)) {
-    const p = 4 + n + da, q = p + Math.ceil((v * 6) / 4) * 4, g = new THREE.BufferGeometry(), nz = new THREE.InterleavedBuffer(new Int8Array(b, q, v * 4), 4)
-    g.setAttribute('position', new THREE.BufferAttribute(new Int16Array(b, p, v * 3), 3, true))
-    g.setAttribute('normal', new THREE.InterleavedBufferAttribute(nz, 3, 0, true)); g.setAttribute('zona', new THREE.InterleavedBufferAttribute(nz, 1, 3))
-    g.setIndex(new THREE.BufferAttribute(lungo ? new Uint32Array(b, q + v * 4, i) : new Uint16Array(b, q + v * 4, i), 1)); forme[nome] = g
+  const [b] = await Promise.all([r.arrayBuffer(), MeshoptDecoder.ready]), n = new Uint32Array(b, 0, 1)[0], indice = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), forme = {}
+  const pezzo = ([da, l]) => new Uint8Array(b, 4 + n + da, l)
+  for (const [nome, { v, p, n: nz, l }] of Object.entries(indice)) {
+    const punti = new Int16Array(v * 4), versi = new Int8Array(v * 4)
+    MeshoptDecoder.decodeVertexBuffer(new Uint8Array(punti.buffer), v, 8, pezzo(p)); MeshoptDecoder.decodeVertexBuffer(new Uint8Array(versi.buffer), v, 4, pezzo(nz))
+    forme[nome] = forma(punti, versi, l.map(([da, quanti, k]) => { const i = new Uint16Array(k); MeshoptDecoder.decodeIndexBuffer(new Uint8Array(i.buffer), k, 2, pezzo([da, quanti])); return i }))
   }
   return forme
 }
-
-export const RUMORE = `
-  float caso3(vec3 p){ p = fract(p*.3183099 + .1); p *= 17.; return fract(p.x*p.y*p.z*(p.x + p.y + p.z)); }
-  float nube(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3. - 2.*f);
-    return mix(mix(mix(caso3(i), caso3(i + vec3(1,0,0)), f.x), mix(caso3(i + vec3(0,1,0)), caso3(i + vec3(1,1,0)), f.x), f.y), mix(mix(caso3(i + vec3(0,0,1)), caso3(i + vec3(1,0,1)), f.x), mix(caso3(i + vec3(0,1,1)), caso3(i + vec3(1,1,1)), f.x), f.y), f.z); }`
+// una geometria per livello di dettaglio, tutte sugli stessi punti: g.livelli[0] e' g
+function forma(punti, versi, indici) {
+  const p = new THREE.InterleavedBuffer(punti, 4), n = new THREE.InterleavedBuffer(versi, 4), pos = new THREE.InterleavedBufferAttribute(p, 3, 0, true), nor = new THREE.InterleavedBufferAttribute(n, 3, 0, true), zona = new THREE.InterleavedBufferAttribute(n, 1, 3)
+  const livelli = indici.map(i => { const g = new THREE.BufferGeometry(); g.setAttribute('position', pos); g.setAttribute('normal', nor); g.setAttribute('zona', zona); g.setIndex(new THREE.BufferAttribute(i, 1)); return g })
+  livelli[0].computeBoundingSphere(); for (const g of livelli) g.boundingSphere = livelli[0].boundingSphere
+  return Object.assign(livelli[0], { livelli, grezzo: { punti, versi, indici } })
+}
+// piu' pezzi della stessa persona in un oggetto solo: [forma, scala x, y, z]
+export function unisci(pezzi) {
+  const tot = pezzi.reduce((s, [g]) => s + g.grezzo.punti.length, 0), punti = new Int16Array(tot), versi = new Int8Array(tot), da = []; let q = 0
+  for (const [g, x = 1, y = 1, z = 1] of pezzi) { const { punti: p, versi: v } = g.grezzo; da.push(q / 4); versi.set(v, q); for (let i = 0; i < p.length; i += 4) { punti[q + i] = p[i] * x; punti[q + i + 1] = p[i + 1] * y; punti[q + i + 2] = p[i + 2] * z } q += p.length }
+  const Tipo = tot / 4 > 65535 ? Uint32Array : Uint16Array
+  return forma(punti, versi, pezzi[0][0].grezzo.indici.map((_, k) => { const l = pezzi.map(([g]) => g.grezzo.indici[k]), r = new Tipo(l.reduce((s, i) => s + i.length, 0)); let o = 0; l.forEach((i, j) => { for (const x of i) r[o++] = x + da[j] }); return r }))
+}
+// figura semplice che fa solo ombra: davanti alla camera non si disegna mai
+const niente = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })
+export function soloOmbra(g, posti = 1, side = THREE.FrontSide) {
+  const m = new THREE.InstancedMesh(g, side === THREE.FrontSide ? niente : new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side }), posti); m.setMatrixAt(0, new THREE.Matrix4())
+  m.castShadow = true; m.frustumCulled = m.visible = false; m.count = 0; m.userData.quanti = 1
+  m.onBeforeShadow = () => { m.count = m.userData.quanti }; m.onAfterShadow = () => { m.count = 0 }
+  return m
+}
 
 // volto dipinto sulla forma: q in metri, pelo = colore dei capelli
 const VOLTO = `
@@ -42,7 +63,7 @@ export function vestito(colori, { barba = 0, petto = null, schiena = null } = {}
   const m = new THREE.MeshStandardMaterial({ roughness: 0.86, metalness: 0 })
   const c = ZONE.map(z => new THREE.Color(colori[z] || '#222'))
   m.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, { uC: { value: c }, uC7: { value: c[7] }, uBarba: { value: barba }, uPelo: { value: new THREE.Color(colori.capelli) }, uPetto: { value: petto }, uSchiena: { value: schiena } })
+    Object.assign(sh.uniforms, { uRumore, uC: { value: c }, uC7: { value: c[7] }, uBarba: { value: barba }, uPelo: { value: new THREE.Color(colori.capelli) }, uPetto: { value: petto }, uSchiena: { value: schiena } })
     sh.vertexShader = `attribute float zona; uniform vec3 uC[9]; varying vec3 vTinta, vDove, vVerso; varying float vPelle, vMaglia, vLucido, vLana;\n` + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       int z = int(zona + .5); vTinta = uC[z]; vDove = position*${SCALA}; vVerso = normal; vPelle = z == 1 || z == 5 ? 1. : 0.; vMaglia = z == 0 ? 1. : 0.; vLana = z == 7 && vDove.y > 1.3 ? 1. : 0.; vLucido = z == 5 || z == 8 ? .45 : z == 1 ? .28 : z == 3 ? .3 : 0.;`)
     sh.fragmentShader = `uniform sampler2D uPetto, uSchiena; uniform vec3 uPelo, uC7; uniform float uBarba; varying vec3 vTinta, vDove, vVerso; varying float vPelle, vMaglia, vLucido, vLana;\n${RUMORE}\n${VOLTO}\n` + sh.fragmentShader
@@ -77,7 +98,7 @@ export function folla(tempo, salto, scuro = 1) {
   const m = new THREE.MeshLambertMaterial()
   const v = (...a) => `vec3[${a.length}](${a.map(x => { const c = new THREE.Color(x); return `vec3(${c.r.toFixed(4)},${c.g.toFixed(4)},${c.b.toFixed(4)})` }).join(',')})`
   m.onBeforeCompile = sh => {
-    sh.uniforms.uT = tempo; sh.uniforms.uS = salto; sh.uniforms.uScuro = { value: scuro }
+    sh.uniforms.uRumore = uRumore; sh.uniforms.uT = tempo; sh.uniforms.uS = salto; sh.uniforms.uScuro = { value: scuro }
     sh.vertexShader = `attribute float zona; uniform float uT, uS; varying vec3 vTinta, vDove, vPelo; varying float vPelle, vGiacca, vFase;\n` + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       #ifdef USE_INSTANCING
       vec2 dov = instanceMatrix[3].xz; float fase = fract(sin(dot(dov, vec2(12.98, 78.23)))*43758.5), h2 = fract(fase*91.7), h3 = fract(fase*417.3), h4 = fract(fase*53.1);
@@ -95,9 +116,9 @@ export function folla(tempo, salto, scuro = 1) {
       #endif`)
     sh.fragmentShader = `uniform float uScuro; varying vec3 vTinta, vDove, vPelo; varying float vPelle, vGiacca, vFase;\n${RUMORE}\n${VOLTO}\n` + sh.fragmentShader
       .replace('#include <color_fragment>', `
-        vec3 q = vDove, s = q + vFase*40.; float dc = length(vViewPosition), vic = 1. - smoothstep(7., 14., dc), larga = nube(s*26.), fine_ = mix(.5, nube(s*300.), vic);
+        vec3 q = vDove, s = q + vFase*40.; float dc = length(vViewPosition), vic = 1. - smoothstep(7., 14., dc), larga = nube(s*26.), fine_ = vic > 0. ? mix(.5, nube(s*300.), vic) : .5;
         diffuseColor.rgb = vTinta * mix(.82 + .36*larga, 1., vPelle*.7) * (.93 + .14*fine_);
-        if (vPelle > .5 && q.y > 1.5 && abs(q.x) < .11 && abs(q.z) < .16) {
+        if (vPelle > .5 && q.y > 1.5 && dc < 26. && abs(q.x) < .11 && abs(q.z) < .16) { // da lontano il viso e' meno di un puntino
           diffuseColor.rgb = volto(diffuseColor.rgb, q, vPelo, step(.45, fract(vFase*7.3))*.85, fine_, larga);
           vec2 f = vec2(abs(q.x), q.y - 1.645), o = (f - vec2(.032, .0005))/vec2(.0135, .0058); float av = step(.05, q.z), occ = smoothstep(1.15, .85, length(o))*av;
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.55, .52, .49), occ); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.03, .02, .015), smoothstep(.0058, .0044, length(f - vec2(.032, .001)))*occ);

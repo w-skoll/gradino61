@@ -6,7 +6,9 @@ import { creaNostri, seggiolino } from './nostri.js'
 import { creaCoreografie } from './coreografie.js'
 import { creaGiocatori } from './giocatori.js'
 import { creaBagliore } from './bagliore.js'
-import { RUMORE, SCALA, caricaModelli, folla as vestiFolla } from './persone.js'
+import { SCALA, caricaModelli, folla as vestiFolla, soloOmbra } from './persone.js'
+import { RUMORE, uRumore } from './rumore.js'
+import { foto } from './immagini.js'
 
 const base = import.meta.env.BASE_URL
 let seme = 61
@@ -26,20 +28,28 @@ function tela(w, h, disegna) {
 }
 
 class Quadri { // accumula quadrilateri in un'unica geometria
-  constructor() { this.p = []; this.u = []; this.i = [] }
+  constructor() { this.n = 0; this.p = new Float32Array(1536); this.u = new Float32Array(1024) }
   add(a, b, c, d, uv = [0, 0, 1, 0, 1, 1, 0, 1]) {
-    const n = this.p.length / 3
-    this.p.push(...a, ...b, ...c, ...d); this.u.push(...uv); this.i.push(n, n + 1, n + 2, n, n + 2, n + 3)
+    const i = this.n++ * 12, j = (i / 3) * 2
+    if (i + 12 > this.p.length) for (const k of ['p', 'u']) { const t = new Float32Array(this[k].length * 2); t.set(this[k]); this[k] = t }
+    const { p, u } = this
+    for (let k = 0; k < 3; k++) { p[i + k] = a[k]; p[i + 3 + k] = b[k]; p[i + 6 + k] = c[k]; p[i + 9 + k] = d[k] }
+    for (let k = 0; k < 8; k++) u[j + k] = uv[k]
   }
   geo() {
-    const g = new THREE.BufferGeometry()
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3))
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2))
-    g.setIndex(this.i); g.computeVertexNormals(); return g
+    const g = new THREE.BufferGeometry(), { n } = this, I = new (n * 4 > 65535 ? Uint32Array : Uint16Array)(n * 6)
+    for (let q = 0; q < n; q++) { const v = q * 4; I.set([v, v + 1, v + 2, v, v + 2, v + 3], q * 6) }
+    g.setAttribute('position', new THREE.BufferAttribute(this.p.slice(0, n * 12), 3)); g.setAttribute('uv', new THREE.BufferAttribute(this.u.slice(0, n * 8), 2))
+    g.setIndex(new THREE.BufferAttribute(I, 1)); g.computeVertexNormals(); return g
   }
 }
+// fra un pezzo e l'altro della costruzione la pagina torna libera: scorre e risponde ai tocchi
+let lavora = 0 // quando e' cominciato il pezzo in corso: sotto i 12 millesimi si tira dritto
+const respiro = async () => { if (performance.now() - lavora < 12) return; await (globalThis.scheduler?.yield ? scheduler.yield() : new Promise(f => setTimeout(f))); lavora = performance.now() }
 
-export function creaOlimpico(canvas, { leggero }) {
+export async function creaOlimpico(canvas, { leggero }) {
+  lavora = performance.now()
+  let api = { sporca() {} } // quella vera arriva in fondo, le immagini possono arrivare prima
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
   renderer.setPixelRatio(Math.min(devicePixelRatio, leggero ? 1.5 : 1.75))
   renderer.toneMapping = THREE.ACESFilmicToneMapping
@@ -54,45 +64,59 @@ export function creaOlimpico(canvas, { leggero }) {
   const fari = new THREE.DirectionalLight('#fff1dc', 2.7); fari.position.set(30, 70, -60); scene.add(fari, fari.target)
   // ombre vere solo intorno a chi guarda: la zona illuminata si sposta con la camera
   const VERSO = new THREE.Vector3(30, 70, -60).normalize(), RAGGIO = leggero ? 7 : 10, LATO = leggero ? 1024 : 2048
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; fari.castShadow = true; fari.shadow.mapSize.set(LATO, LATO); fari.shadow.bias = -0.0006; fari.shadow.normalBias = 0.025; fari.shadow.radius = 2.5
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false; fari.castShadow = true; fari.shadow.mapSize.set(LATO, LATO); fari.shadow.bias = -0.0006; fari.shadow.normalBias = 0.025; fari.shadow.radius = 2.5
   Object.assign(fari.shadow.camera, { left: -RAGGIO, right: RAGGIO, top: RAGGIO, bottom: -RAGGIO, near: 1, far: 90 }); fari.shadow.camera.updateProjectionMatrix()
   const centroOmbra = new THREE.Vector3(), guarda = new THREE.Vector3()
+  // la mappa si sposta a passi interi di pixel, visti dalla luce: i bordi non sfarfallano e si ridisegna solo quando il passo cambia
+  const DX = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), VERSO).normalize(), DY = new THREE.Vector3().crossVectors(VERSO, DX), PASSO = (Math.round((0.5 * LATO) / (RAGGIO * 2)) * RAGGIO * 2) / LATO
   const ombre = () => {
     camera.getWorldDirection(guarda); centroOmbra.copy(camera.position).addScaledVector(guarda, RAGGIO * 0.62)
-    // a passi interi di pixel, cosi' i bordi non sfarfallano
-    const passo = (RAGGIO * 2) / LATO * 8; centroOmbra.set(Math.round(centroOmbra.x / passo) * passo, Math.round(centroOmbra.y / passo) * passo, Math.round(centroOmbra.z / passo) * passo)
-    fari.target.position.copy(centroOmbra); fari.position.copy(centroOmbra).addScaledVector(VERSO, 45)
+    const a = Math.round(centroOmbra.dot(DX) / PASSO) * PASSO, b = Math.round(centroOmbra.dot(DY) / PASSO) * PASSO, c = Math.round(centroOmbra.dot(VERSO))
+    centroOmbra.set(0, 0, 0).addScaledVector(DX, a).addScaledVector(DY, b).addScaledVector(VERSO, c)
+    if (centroOmbra.distanceToSquared(fari.target.position) < 1e-6) return false
+    fari.target.position.copy(centroOmbra); fari.position.copy(centroOmbra).addScaledVector(VERSO, 45); return true
   }
-  const carica = (n, poi) => { const t = new THREE.TextureLoader().load(base + 'img/' + n, t => { poi?.(t); api.sporca() }); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t }
+  // le immagini arrivano gia' decodificate e passano alla scheda video una per fotogramma
+  const daCaricare = [], carica = (n, poi) => foto(base + 'img/' + n, t => { poi?.(t); daCaricare.push(t); api.sporca() })
+  // i programmi della scheda video si preparano in sottofondo: quello che arriva dopo si mostra solo quando e' pronto
+  const prepara = o => renderer.compileAsync(o, camera, scene)
+  const aPezzi = async lista => { // pochi oggetti per volta, lasciando respirare la pagina
+    for (let i = 0; i < lista.length; i += 10) { const parte = lista.slice(i, i + 10); renderer.compile({ traverse: f => parte.forEach(f), traverseVisible() {} }, camera, scene); await respiro() }
+  }
+  const siDisegna = o => o.isMesh || o.isPoints || o.isLine || o.isSprite
+  // il primo fotogramma ha la precedenza: gente e resto dello stadio si preparano subito dopo
+  let visto; const primo = new Promise(f => { visto = f }).then(() => new Promise(f => setTimeout(f, 60)))
   const tempo = { value: 0 }, salto = { value: 0.3 }, toccabili = []
-  const nostri = creaNostri({ cartella: base + 'img/', carica, sporca: () => api.sporca(), tempo, modelli: caricaModelli(`${base}modelli/gruppo${leggero ? '-tel' : ''}.bin`) }); scene.add(nostri.gruppo)
+  const mFolla = caricaModelli(`${base}modelli/folla${leggero ? '-tel' : ''}.bin`, primo), mGruppo = caricaModelli(`${base}modelli/gruppo${leggero ? '-tel' : ''}.bin`, primo), mGiocatori = caricaModelli(`${base}modelli/giocatori.bin`, mGruppo)
+  const nostri = creaNostri({ cartella: base + 'img/', carica, sporca: () => api.sporca(), tempo, prepara, leggero, modelli: mGruppo }); scene.add(nostri.gruppo)
 
+  await respiro()
   // cemento vissuto: macchie, colature, crepe, bordi consumati. Tutto calcolato sulla posizione, quindi non si ripete mai
   const vissuto = m => {
     m.onBeforeCompile = sh => {
+      sh.uniforms.uRumore = uRumore
       sh.vertexShader = 'varying vec3 vLuogo; varying vec2 vLato;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvLuogo = position; vLato = uv;')
       sh.fragmentShader = `varying vec3 vLuogo; varying vec2 vLato;
-        float c3(vec3 p){ p = fract(p*.3183099 + .1); p *= 17.; return fract(p.x*p.y*p.z*(p.x + p.y + p.z)); }
-        float nu(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3. - 2.*f);
-          return mix(mix(mix(c3(i), c3(i + vec3(1,0,0)), f.x), mix(c3(i + vec3(0,1,0)), c3(i + vec3(1,1,0)), f.x), f.y), mix(mix(c3(i + vec3(0,0,1)), c3(i + vec3(1,0,1)), f.x), mix(c3(i + vec3(0,1,1)), c3(i + vec3(1,1,1)), f.x), f.y), f.z); }
-        float grezzo(vec3 p){ return nu(p*55.)*.5 + nu(p*17.)*.32 + nu(p*150.)*.18; }\n` + sh.fragmentShader
+        ${RUMORE}
+        float grezzo(vec3 p){ return nube(p*55.)*.5 + nube(p*17.)*.32 + nube(p*150.)*.18; }\n` + sh.fragmentShader
         .replace('#include <color_fragment>', `
           vec3 L = vLuogo; float dv = length(vViewPosition), presso = 1. - smoothstep(9., 26., dv);
           vec3 fg = normalize(cross(dFdx(L), dFdy(L))); float piano = smoothstep(.5, .9, abs(fg.y));
-          float macchie = nu(L*.55)*.55 + nu(L*2.1 + 7.)*.3 + nu(L*6.3)*.15, gr = mix(.5, grezzo(L), presso);
+          float macchie = nube(L*.55)*.55 + nube(L*2.1 + 7.)*.3 + nube(L*6.3)*.15, ruvido = presso > 0. ? grezzo(L) : .5, gr = mix(.5, ruvido, presso);
           vec3 cem = mix(vec3(.27, .257, .248), vec3(.46, .443, .425), smoothstep(.22, .8, macchie*.72 + gr*.3));
-          float cola = smoothstep(.52, .82, nu(vec3(L.x*7., L.y*.7, L.z*7.)))*(1. - piano); cem *= 1. - .38*cola;
+          float cola = smoothstep(.52, .82, nube(vec3(L.x*7., L.y*.7, L.z*7.)))*(1. - piano); cem *= 1. - .38*cola;
           float v = vLato.y; cem *= mix(1., mix(.52, 1., smoothstep(0., .5, v)), 1. - piano); cem *= mix(1., mix(1., .5, smoothstep(.45, 1., v)), piano);
-          cem += .11*presso*(smoothstep(.09, 0., v)*piano + smoothstep(.9, 1., v)*(1. - piano))*smoothstep(.3, .6, nu(L*9.));
-          float sporco = smoothstep(.79, .83, nu(L*11.))*piano; cem = mix(cem, vec3(.09, .078, .075), .6*sporco*presso); cem = mix(cem, vec3(.62, .6, .57), .55*presso*piano*step(.9965, c3(floor(L*24.))));
+          cem += .11*presso*(smoothstep(.09, 0., v)*piano + smoothstep(.9, 1., v)*(1. - piano))*smoothstep(.3, .6, nube(L*9.));
+          float sporco = smoothstep(.79, .83, nube(L*11.))*piano; cem = mix(cem, vec3(.09, .078, .075), .6*sporco*presso); cem = mix(cem, vec3(.62, .6, .57), .55*presso*piano*step(.9965, caso3(floor(L*24.))));
           diffuseColor.rgb = cem;`)
         .replace('#include <normal_fragment_maps>', `
-          if (presso > .02) { float a0 = grezzo(L); vec3 px = dFdx(vViewPosition), py = dFdy(vViewPosition); vec3 r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1);
+          if (presso > .02) { float a0 = ruvido; vec3 px = dFdx(vViewPosition), py = dFdy(vViewPosition); vec3 r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1);
             vec3 gr3 = sign(det)*(dFdx(a0)*r1 + dFdy(a0)*r2); normal = normalize(abs(det)*normal + gr3*.0045*presso*smoothstep(12., 3., dv)); }`)
     }
     return m
   }
 
+  await respiro()
   // ---------- gradinate ----------
   const giro = P.anello(leggero ? 62 : 93, 30)
   const cemento = new Quadri()
@@ -119,6 +143,7 @@ export function creaOlimpico(canvas, { leggero }) {
   for (let f = 1; f <= 38; f++) file.push(f)
   for (let f = 41; f <= 75; f++) file.push(f)
   for (const f of file) {
+    if (f % 12 === 0) await respiro()
     const r = P.raggio(f), y = P.quota(f), sotto = f < 40
     const alz = sotto ? P.ALZATA_SOTTO : P.ALZATA_SOPRA, pas = sotto ? P.PASSO_SOTTO : P.PASSO_SOPRA
     const taglia = f > 40 && f < 46 // qui sotto passano le uscite
@@ -202,6 +227,7 @@ export function creaOlimpico(canvas, { leggero }) {
   scene.add(new THREE.Mesh(blocchi.geo(), new THREE.MeshLambertMaterial({ color: '#4d484a', side: THREE.DoubleSide })))
   scene.add(new THREE.Mesh(bui.geo(), new THREE.MeshBasicMaterial({ color: '#0c0709', side: THREE.DoubleSide })))
 
+  await respiro()
   // ---------- vetrate: lastre, montanti grigi e corrimano ----------
   const vetri = new Quadri(), ferro = new Quadri(), montanti = []
   const lastra = (a, b, y0, y1) => {
@@ -241,6 +267,7 @@ export function creaOlimpico(canvas, { leggero }) {
   }
   scene.add(new THREE.Mesh(mergeGeometries(barre), giallo))
 
+  await respiro()
   // ---------- scalinata interna, dal piano terra alla luce ----------
   const N = P.TUNNEL, dentro = new Quadri(), scuro = [], ombra = r => 0.3 + 0.9 * Math.exp(-(r - 82.8) / 4)
   const pannello = (p, uv) => { dentro.add(...p.map(([g, r, y]) => P.punto(g, r, y)), uv); for (const [, r, , k = 1] of p) { const o = ombra(r) * k; scuro.push(o, o * 0.93, o * 0.86) } }
@@ -274,7 +301,7 @@ export function creaOlimpico(canvas, { leggero }) {
   const galleria = dipinta => {
     const m = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }); m.customProgramCacheKey = () => 'galleria' + dipinta
     m.onBeforeCompile = sh => {
-      sh.uniforms.uLuci = luciNeon; sh.uniforms.uBocca = luceBocca
+      sh.uniforms.uRumore = uRumore; sh.uniforms.uLuci = luciNeon; sh.uniforms.uBocca = luceBocca
       sh.vertexShader = 'varying vec3 vLuogo;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvLuogo = position;')
       sh.fragmentShader = `varying vec3 vLuogo; uniform vec3 uLuci[12], uBocca; ${RUMORE}\n` + sh.fragmentShader.replace('#include <color_fragment>', `
         vec3 L = vLuogo, n = normalize(cross(dFdx(L), dFdy(L))); if (dot(n, cameraPosition - L) < 0.) n = -n;
@@ -348,6 +375,7 @@ export function creaOlimpico(canvas, { leggero }) {
     }); suolo.anisotropy = 8; suolo.flipY = false; suolo.needsUpdate = true
     const asfalto = new THREE.MeshBasicMaterial({ map: suolo, side: THREE.DoubleSide }); asfalto.customProgramCacheKey = () => 'asfalto'
     asfalto.onBeforeCompile = sh => {
+      sh.uniforms.uRumore = uRumore
       sh.vertexShader = 'varying vec3 vLuogo;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvLuogo = position;')
       sh.fragmentShader = `varying vec3 vLuogo; ${RUMORE}\n` + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= .62 + .5*nube(vLuogo*38.) + .28*nube(vLuogo*1.3);')
     }
@@ -380,6 +408,7 @@ export function creaOlimpico(canvas, { leggero }) {
   const murale = new THREE.Mesh(new THREE.CircleGeometry(1.02, 48), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.92, color: '#d8cfc8', map: carica('mini/logo-tondo.webp') }))
   const muraleP = V(P.punto(N.g0 + 0.02, 87.7, 15.02)); murale.position.copy(muraleP); murale.rotation.y = -N.g0 / 57.296 - Math.PI / 2; murale.userData.azione = 'loghi'; scene.add(murale); toccabili.push(murale)
 
+  await respiro()
   // ---------- numeri di fila e bordi gialli sulle nostre due scale ----------
   const numeri = new Quadri(), bordi = new Quadri(), COL = 10, RIG = 8
   const scritte = tela(1280, 512, x => {
@@ -402,12 +431,14 @@ export function creaOlimpico(canvas, { leggero }) {
   scene.add(new THREE.Mesh(numeri.geo(), new THREE.MeshBasicMaterial({ map: scritte, transparent: true, side: THREE.DoubleSide })))
   scene.add(new THREE.Mesh(bordi.geo(), new THREE.MeshLambertMaterial({ color: '#d9a313', side: THREE.DoubleSide })))
 
+  await respiro()
   // ---------- campo e pista ----------
   // fili d'erba e taglio del prato quando si e' vicini, grana del telo blu sulla pista
   const erba = m => {
     m.onBeforeCompile = sh => {
+      sh.uniforms.uRumore = uRumore
       sh.vertexShader = 'varying vec3 vLuogo;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvLuogo = (modelMatrix*vec4(position, 1.)).xyz;')
-      sh.fragmentShader = `varying vec3 vLuogo; float c2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7)))*43758.5453); } float n2(vec2 x){ vec2 i = floor(x), f = fract(x); f = f*f*(3. - 2.*f); return mix(mix(c2(i), c2(i + vec2(1,0)), f.x), mix(c2(i + vec2(0,1)), c2(i + vec2(1,1)), f.x), f.y); }\n` + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      sh.fragmentShader = `varying vec3 vLuogo; ${RUMORE} float n2(vec2 x){ return nube(vec3(x, 0.)); }\n` + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
         vec2 E = vLuogo.xz; float dv = length(vViewPosition), vic = 1. - smoothstep(6., 45., dv), verde = smoothstep(1.05, 1.5, diffuseColor.g/max(.001, diffuseColor.b));
         float fili = n2(vec2(E.x*70., E.y*22.))*.6 + n2(vec2(E.x*31. + 5., E.y*48.))*.4, usura = n2(E*.35)*.6 + n2(E*1.7)*.4;
         diffuseColor.rgb *= mix(1., .62 + .78*fili, vic*mix(.35, 1., verde)) * (.8 + .4*usura);
@@ -462,8 +493,9 @@ export function creaOlimpico(canvas, { leggero }) {
   const angoli = new THREE.InstancedMesh(mergeGeometries([new THREE.CylinderGeometry(0.03, 0.03, 1.5, 6).translate(0, 0.75, 0), new THREE.BoxGeometry(0.42, 0.3, 0.02).translate(0.22, 1.33, 0)]), new THREE.MeshLambertMaterial({ color: '#fab906' }), 4)
   ;[[34, 52.5], [-34, 52.5], [34, -52.5], [-34, -52.5]].forEach(([x, z], i) => angoli.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, 0, z))); scene.add(angoli)
 
-  const partita = creaGiocatori({ scene, modelli: caricaModelli(`${base}modelli/giocatori.bin`), leggero, sporca: () => api.sporca() })
+  const partita = creaGiocatori({ scene, modelli: mGiocatori, leggero, sporca: () => api.sporca() })
 
+  await respiro()
   // ---------- copertura ----------
   const tetto = new Quadri(), traliccio = new Quadri()
   for (let k = 1; k < giro.length; k++) {
@@ -502,6 +534,7 @@ export function creaOlimpico(canvas, { leggero }) {
   const gl = new THREE.BufferGeometry(); gl.setAttribute('position', new THREE.Float32BufferAttribute(luci, 3))
   scene.add(new THREE.Points(gl, new THREE.PointsMaterial({ map: alone, size: 5.5, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })))
 
+  await respiro()
   // ---------- tabelloni ----------
   const schermo = tela(1024, 320, (x, w, h) => {
     x.fillStyle = '#0d0508'; x.fillRect(0, 0, w, h); x.textAlign = 'center'; x.textBaseline = 'middle'
@@ -516,6 +549,7 @@ export function creaOlimpico(canvas, { leggero }) {
     g.add(retro, lato); g.position.set(0, 28.6, s * (P.CENTRO + 95)); scene.add(g)
   }
 
+  await respiro()
   // ---------- la gente ----------
   const conSalto = m => {
     m.onBeforeCompile = sh => {
@@ -538,7 +572,7 @@ export function creaOlimpico(canvas, { leggero }) {
     return m
   }
   const pezzo = (g, f) => { const n = g.index ? g.toNonIndexed() : g; f(n); return n }
-  const cil = (a, b, h, s, f, k = 1) => pezzo(new THREE.CylinderGeometry(a, b, h, s, k), f)
+  const cil = (a, b, h, s, f, k = 1) => pezzo(new THREE.CylinderGeometry(a, b, h, s, k, true), f)
   const sfera = (r, d, f) => pezzo(new THREE.IcosahedronGeometry(r, d), f)
   const lontano = mergeGeometries([cil(0.21, 0.12, 1.3, 5, g => g.scale(1.1, 1, 0.65).translate(0, 0.68, 0)), cil(0.06, 0.21, 0.13, 5, g => g.scale(1.1, 1, 0.65).translate(0, 1.395, 0))])
   const testina = sfera(0.125, 0, g => g.scale(0.86, 1.15, 0.95).translate(0, 1.6, 0))
@@ -580,7 +614,7 @@ export function creaOlimpico(canvas, { leggero }) {
   // ognuno cambia dettaglio con la distanza (v scolpito, m medio, l leggero, z sagoma) e chi e' fuori inquadratura non si disegna
   const LIVELLI = ['v', 'm', 'l', 'z'], ABITI = ['#15161c', '#101014', '#1b1d26', '#24262e', '#2c2f3a', '#1d2536', '#3a3d45', '#5f1524', '#6d1a2a', '#7b1a2a', '#4c4a48', '#8f8a82', '#b9790c']
   let schiera = null
-  caricaModelli(`${base}modelli/folla${leggero ? '-tel' : ''}.bin`).then(forme => {
+  mFolla.then(forme => {
     const stoffa = vestiFolla(tempo, salto)
     { const g = mergeGeometries([lontano, testina]), n = lontano.attributes.position.count, p = g.attributes.position, z = new Float32Array(p.count); for (let i = 0; i < p.count; i++) z[i] = i >= n ? (p.getY(i) > 1.62 ? 4 : 1) : p.getY(i) < 0.75 ? 2 : 0
       g.setAttribute('zona', new THREE.BufferAttribute(z, 1)); g.scale(1 / SCALA, 1 / SCALA, 1 / SCALA); for (const n of NOMI) forme['z' + n] = g }
@@ -588,35 +622,57 @@ export function creaOlimpico(canvas, { leggero }) {
       tmp.position.set(...e.p); tmp.rotation.set(0, e.a, 0); tmp.scale.set(e.s * e.l, e.s, e.s * e.l).multiplyScalar(SCALA); tmp.updateMatrix(); const k = posaDi(i); quanti[k]++
       return { k, m: tmp.matrix.toArray(), c: new THREE.Color(scegli(ABITI)).toArray(), x: e.p[0], y: e.p[1] + 1, z: e.p[2] }
     })
-    const reti = NOMI.map((n, k) => LIVELLI.map(l => { const m = new THREE.InstancedMesh(forme[l + n], stoffa, quanti[k]); m.setColorAt(0, col); m.count = 0; m.frustumCulled = false; m.castShadow = m.receiveShadow = l === 'v' || l === 'm'; scene.add(m); return m }))
-    schiera = { chi, reti }
+    const reti = NOMI.map((n, k) => LIVELLI.map(l => { const m = new THREE.InstancedMesh(forme[l + n], stoffa, quanti[k]); m.setColorAt(0, col); m.count = 0; m.frustumCulled = false; m.receiveShadow = l === 'v' || l === 'm'; m.visible = false; scene.add(m); return m }))
+    const buie = NOMI.map((n, k) => { const m = soloOmbra(forme['l' + n], quanti[k]); scene.add(m); return m })
     const penombra = vestiFolla(tempo, salto, 0.3)
-    salgono.forEach((e, i) => { const m = new THREE.InstancedMesh(forme[(i < 6 ? 'v' : 'm') + NOMI[i % 3 === 1 && i < 11 ? 2 : 0]], penombra, 1); tmp.position.set(...e.p); tmp.rotation.set(0, e.a, 0); tmp.scale.setScalar(e.s * SCALA); tmp.updateMatrix(); m.setMatrixAt(0, tmp.matrix); m.setColorAt(0, col.set(['#15161c', '#7b1a2a', '#24262e'][i % 3])); m.frustumCulled = false; m.userData.dentro = true; scene.add(m); interni.push(m) }); api.sporca()
+    salgono.forEach((e, i) => { const m = new THREE.InstancedMesh(forme[(i < 6 ? 'v' : 'm') + NOMI[i % 3 === 1 && i < 11 ? 2 : 0]], penombra, 1); tmp.position.set(...e.p); tmp.rotation.set(0, e.a, 0); tmp.scale.setScalar(e.s * SCALA); tmp.updateMatrix(); m.setMatrixAt(0, tmp.matrix); m.setColorAt(0, col.set(['#15161c', '#7b1a2a', '#24262e'][i % 3])); m.frustumCulled = false; m.userData.dentro = true; scene.add(m); interni.push(m) })
+    return prepara(scene).then(() => { schiera = { chi, reti, buie, per: NOMI.map((_, k) => chi.filter(u => u.k === k)) }; ultima.w = 0; api.sporca() })
   }).catch(e => console.warn('modelli della gente non arrivati', e))
-  const interni = [], SOGLIE = (leggero ? [2.2, 5.5, 13] : [3.6, 9, 20]).map(d => d * d), tronco = new THREE.Frustum(), pv = new THREE.Matrix4(), palla = new THREE.Sphere(new THREE.Vector3(), 1.4), ultimaVista = new THREE.Matrix4()
-  const dettaglio = () => {
-    if (!schiera) return
-    camera.updateMatrixWorld(); pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); if (pv.equals(ultimaVista)) return
-    ultimaVista.copy(pv); tronco.setFromProjectionMatrix(pv); const { x, y, z } = camera.position, { chi, reti } = schiera
-    for (const r of reti) for (const m of r) m.count = 0
-    for (const u of chi) {
-      const d = (u.x - x) ** 2 + (u.y - y) ** 2 + (u.z - z) ** 2; palla.center.set(u.x, u.y, u.z); palla.radius = d < 60 ? 3 : 1.3; if ((u.x - x) ** 2 + (u.z - z) ** 2 < 0.33 && Math.abs(u.y - y) < 1.5) continue // la camera gli passa attraverso
-      if (!tronco.intersectsSphere(palla)) continue
-      const m = reti[u.k][d < SOGLIE[0] ? 0 : d < SOGLIE[1] ? 1 : d < SOGLIE[2] ? 2 : 3], i = m.count++; m.instanceMatrix.array.set(u.m, i * 16); m.instanceColor.array.set(u.c, i * 3)
+  const interni = [], SOGLIE = (leggero ? [2.2, 5, 11] : [3, 7, 16]).map(d => d * d), tronco = new THREE.Frustum(), pv = new THREE.Matrix4(), palla = new THREE.Sphere(new THREE.Vector3(), 1.4)
+  const ultima = { p: new THREE.Vector3(), d: new THREE.Vector3(), w: 0 }, sedili = { elenco: [], reti: [] }
+  const vuota = reti => { for (const m of reti) m.count = 0 }, aggiungi = (m, u) => { const i = m.count++; m.instanceMatrix.array.set(u.m, i * 16); if (u.c) m.instanceColor.array.set(u.c, i * 3) }
+  const spedisci = reti => { for (const m of reti) { m.visible = m.count > 0; if (m.count) for (const a of [m.instanceMatrix, m.instanceColor]) if (a) { a.clearUpdateRanges(); a.addUpdateRange(0, m.count * a.itemSize); a.needsUpdate = true } } }
+  let coperto = false // dentro la scalinata interna: dalla bocca si vede solo gente lontana
+  const dettaglio = () => { // si rifa' solo quando la camera si e' mossa abbastanza: i margini delle sfere coprono il resto
+    camera.updateMatrixWorld(); camera.getWorldDirection(guarda)
+    if (ultima.w === camera.projectionMatrix.elements[0] && ultima.p.distanceToSquared(camera.position) < 0.0016 && ultima.d.dot(guarda) > 0.99994) return
+    ultima.w = camera.projectionMatrix.elements[0]; ultima.p.copy(camera.position); ultima.d.copy(guarda)
+    tronco.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const { x, y, z } = camera.position
+    vuota(sedili.reti)
+    for (const u of sedili.elenco) {
+      palla.center.set(u.x, u.y, u.z); palla.radius = 0.65; if (!tronco.intersectsSphere(palla)) continue
+      const d = (u.x - x) ** 2 + (u.y - y) ** 2 + (u.z - z) ** 2; aggiungi(sedili.reti[coperto ? 2 : u.a && d < SOGLIE[1] ? 0 : u.a && d < SOGLIE[2] ? 1 : 2], u)
     }
-    for (const r of reti) for (const m of r) { m.visible = m.count > 0; if (m.count) for (const a of [m.instanceMatrix, m.instanceColor]) { a.clearUpdateRanges(); a.addUpdateRange(0, m.count * a.itemSize); a.needsUpdate = true } }
+    spedisci(sedili.reti)
+    if (!schiera) return
+    const { chi, reti } = schiera
+    for (const r of reti) vuota(r)
+    for (const u of chi) {
+      const d = (u.x - x) ** 2 + (u.y - y) ** 2 + (u.z - z) ** 2; if ((u.x - x) ** 2 + (u.z - z) ** 2 < 0.33 && Math.abs(u.y - y) < 1.5) continue // la camera gli passa attraverso
+      palla.center.set(u.x, u.y, u.z); palla.radius = 1.4; if (!tronco.intersectsSphere(palla)) continue
+      aggiungi(reti[u.k][coperto ? 3 : d < SOGLIE[0] ? 0 : d < SOGLIE[1] ? 1 : d < SOGLIE[2] ? 2 : 3], u)
+    }
+    for (const r of reti) spedisci(r)
   }
+  // chi fa ombra: tutti quelli nella zona illuminata, anche alle spalle, con la figura piu' semplice
+  const raccogli = () => {
+    const { x, y, z } = fari.target.position, q = (RAGGIO * 1.3) ** 2, vicino = u => (u.x - x) ** 2 + (u.y - y) ** 2 + (u.z - z) ** 2 < q
+    const riempi = (m, lista) => { let n = 0; for (const u of lista) if (vicino(u)) m.instanceMatrix.array.set(u.m, n++ * 16); m.userData.quanti = n; m.visible = n > 0; m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, n * 16); m.instanceMatrix.needsUpdate = true }
+    if (schiera) schiera.buie.forEach((m, k) => riempi(m, schiera.per[k]))
+    riempi(sedili.ombra, sedili.fanno)
+  }
+  await respiro()
   const laggiu = lontani.map(persona)
   metti(lontano, laggiu, GIACCHE); metti(testina, laggiu, [...PELLE, ...CAPELLI])
   // seggiolini azzurri nella zona che attraversiamo
   const posti = [...vicini, ...nostri.elenco.filter(([x]) => Math.abs(x) > 0.7).map(([x, f]) => [P.NOI.scalaSopra + (x / P.raggio(f)) * 57.296, f])], accanto = ([g, f]) => Math.abs(daScala(g, f)) < 3.6
   const plastica = new THREE.MeshPhongMaterial({ color: '#2f6fb8', specular: '#2c3d52', shininess: 22, side: THREE.DoubleSide })
-  for (const [elenco, forma] of [[posti.filter(accanto), seggiolino(leggero ? 6 : 8, leggero ? 10 : 14)], [posti.filter(p => !accanto(p)), seggiolino(2, 5, false)]]) {
-    const sedie = new THREE.InstancedMesh(forma, plastica, elenco.length)
-    elenco.forEach(([g, f], i) => { tmp.position.set(...P.punto(g, P.raggio(f) + 0.5, P.quota(f))); tmp.rotation.set(0, Math.PI - g / 57.296, 0); tmp.scale.setScalar(1); tmp.updateMatrix(); sedie.setMatrixAt(i, tmp.matrix) })
-    sedie.frustumCulled = false; sedie.castShadow = sedie.receiveShadow = accanto(elenco[0]); scene.add(sedie)
-  }
+  for (const p of posti) { const [g, f] = p, q = P.punto(g, P.raggio(f) + 0.5, P.quota(f)); tmp.position.set(...q); tmp.rotation.set(0, Math.PI - g / 57.296, 0); tmp.scale.setScalar(1); tmp.updateMatrix(); sedili.elenco.push({ m: tmp.matrix.toArray(), x: q[0], y: q[1] + 0.5, z: q[2], a: accanto(p) }) }
+  sedili.fanno = sedili.elenco.filter(u => u.a)
+  sedili.reti = [[seggiolino(leggero ? 6 : 8, leggero ? 10 : 14), sedili.fanno.length], [seggiolino(4, 8, false), sedili.fanno.length], [seggiolino(2, 5, false), posti.length]].map(([forma, n], i) => { const m = new THREE.InstancedMesh(forma, plastica, n); m.count = 0; m.frustumCulled = false; m.receiveShadow = i < 2; scene.add(m); return m })
+  sedili.ombra = soloOmbra(seggiolino(3, 6, false), sedili.fanno.length, THREE.DoubleSide); scene.add(sedili.ombra)
 
+  await respiro()
   // resto dello stadio: una fila di sagome per ogni gradone
   const folla = tela(2048, 128, (x, w, h) => {
     for (let i = 0; i < 74; i++) {
@@ -640,6 +696,7 @@ export function creaOlimpico(canvas, { leggero }) {
   }
   scene.add(new THREE.Mesh(sagome.geo(), new THREE.MeshBasicMaterial({ map: folla, color: '#b9aeb2', alphaTest: 0.5, side: THREE.DoubleSide })))
 
+  await respiro()
   // ---------- striscioni dei gruppi ----------
   const conPieghe = m => { // telo legato alla ringhiera: pieghe appena mosse dal vento
     m.onBeforeCompile = sh => {
@@ -672,12 +729,18 @@ export function creaOlimpico(canvas, { leggero }) {
   appendi('striscione.webp', gNoi, P.raggio(66), P.quota(66) + 2.9, 1.12)
   const noi = V(P.punto(gNoi, P.raggio(66), P.quota(66) + 3.7))
 
+  await respiro()
   // ---------- bandiere ----------
   const vento = m => {
     m.onBeforeCompile = sh => {
       sh.uniforms.uT = tempo
       sh.vertexShader = 'uniform float uT; varying float vPiega;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-        float k = uv.x, o = uT*5.2 + modelMatrix[3].x*1.7, giu = 1. - uv.y;
+        #ifdef USE_INSTANCING
+        float dovEx = instanceMatrix[3].x;
+        #else
+        float dovEx = modelMatrix[3].x;
+        #endif
+        float k = uv.x, o = uT*5.2 + dovEx*1.7, giu = 1. - uv.y;
         float f1 = k*6. - o + giu*1.4, f2 = k*12. - o*1.55 + uv.y*2.4;
         transformed.z += (sin(f1)*.13 + sin(f2)*.03) * k * (1.6 - .6*k);
         transformed.y += sin(k*4.2 - o*.7)*.1*k - k*k*.16;
@@ -734,6 +797,11 @@ export function creaOlimpico(canvas, { leggero }) {
     bandiere.push(bandiera(g, f, ['meta', 'meta', 'strisce', 'scacchi'][i % 4], 1.5 + caso() * 1.2, 2.8 + caso() * 1.2))
   }
 
+  // aste e teli uguali si disegnano tutti insieme: qui restano solo le posizioni, che ogni bandiera si calcola da sola
+  const mazzi = [], raduna = lista => { if (lista.length < 3) return; const m = new THREE.InstancedMesh(lista[0].geometry, lista[0].material, lista.length); m.frustumCulled = false; scene.add(m); for (const o of lista) o.visible = false; mazzi.push([m, lista]) }
+  raduna(bandiere.map(b => b.children[0])); for (const stoffa of new Set(bandiere.map(b => b.children[1].material))) raduna(bandiere.map(b => b.children[1]).filter(d => d.material === stoffa))
+
+  await respiro()
   // ---------- fumogeni, con gli sbuffi presi dalla nostra foto ----------
   const fuochi = [[-7, 83.5, 17, 1], [15.8, 96, 25, 1], [-19, 62, 5, 0.9], [3, 72, 10, 0.8], [25, 78, 13, 0.8], [13.2, 99.5, 27, 1.1]]
   const sbuffi = [], fumi = carica('sbuffi.webp', () => { for (const s of sbuffi) s.material.map.needsUpdate = true })
@@ -774,34 +842,61 @@ export function creaOlimpico(canvas, { leggero }) {
   const luce = new THREE.Sprite(new THREE.SpriteMaterial({ map: fiamma, color: '#ffc890', transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, fog: false }))
   luce.position.set(...P.punto(N.g, 82.9, 15.7)); luce.scale.set(15, 8, 1); scene.add(luce)
   nostri.gruppo.traverse(m => m.userData.azione && toccabili.push(m))
-  const raggio = new THREE.Raycaster(), mirino = new THREE.Vector2(); let fovBase = 60, giriOmbra = 0
-  const api = {
-    renderer, scene, camera, noi, nostri, coreo, partita, muraleP, fovBase: () => fovBase, sporco: true, avvisa: null, sporca() { api.sporco = true; api.avvisa?.() },
+  // un giro di prova invisibile, un punto solo: le forme arrivano tutte alla scheda video adesso e non a meta' della salita
+  const scalda = () => {
+    const come = [], v = renderer.getViewport(new THREE.Vector4()); scene.traverse(o => { come.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false })
+    renderer.setViewport(0, 0, 1, 1); renderer.render(scene, camera); renderer.setViewport(v); for (const [o, a, b] of come) { o.visible = a; o.frustumCulled = b }
+  }
+  const raggio = new THREE.Raycaster(), mirino = new THREE.Vector2(); let fovBase = 60, giriOmbra = 0, stringi = 1, ognitanto = leggero ? 5 : 3, pronto = false, scaldato = 0
+  api = {
+    renderer, scene, camera, bagliore, noi, nostri, coreo, partita, muraleP, fovBase: () => fovBase, sporco: true, avvisa: null, sporca() { api.sporco = true; api.avvisa?.() },
     taglia(w, h) { renderer.setSize(w, h, false); telefoni.material.uniforms.uH.value = renderer.domElement.height; camera.aspect = w / h; fovBase = camera.fov = w / h < 0.8 ? 72 : 60; camera.updateProjectionMatrix(); },
     zoom(k) { const f = fovBase * k; if (Math.abs(f - camera.fov) > 0.01) { camera.fov = f; camera.updateProjectionMatrix() } },
     // cosa c'e' sotto il dito o il puntatore (coordinate da -1 a 1)
     tocca(x, y, lontano = 9) { return api.trova(x, y, lontano)?.azione },
     trova(x, y, lontano = 9) { raggio.setFromCamera(mirino.set(x, y), camera); raggio.far = lontano; return raggio.intersectObjects(toccabili, false)[0]?.object.userData },
-    // k = risoluzione; economia = ombre a quadri alterni e meno gente scolpita
-    economia() { SOGLIE.forEach((d, i) => { SOGLIE[i] = d * 0.4 }); ultimaVista.identity(); renderer.shadowMap.autoUpdate = false; bagliore.attivo = false },
+    // k = risoluzione; economia = ombre che si muovono di rado, niente alone e meno gente scolpita
+    economia() { SOGLIE.forEach((d, i) => { SOGLIE[i] = d * 0.4 }); ultima.w = 0; stringi = 0.65; ognitanto = 8; bagliore.attivo = false },
     qualita(k) { renderer.setPixelRatio(Math.min(devicePixelRatio, leggero ? 1.5 : 1.75) * k) },
+    get pronto() { return pronto }, get caldo() { return scaldato === 2 }, dettaglio, ombre, raccogli,
+    mostrato: () => visto(), // lo stadio e' sullo schermo: adesso puo' arrivare la gente
+    // prima di mostrare lo stadio si preparano i programmi della scheda video, senza bloccare la pagina
+    async prepara() {
+      camera.updateMatrixWorld(); scene.updateMatrixWorld()
+      const vista = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)), subito = [], dopo = [], viste = new Set()
+      scene.traverse(o => { if (siDisegna(o)) (o.isSprite || !o.frustumCulled || vista.intersectsObject(o) ? subito : dopo).push(o) })
+      const figure = lista => { for (const o of lista) for (const m of [o.material].flat()) for (const k of ['map', 'emissiveMap']) if (m?.[k]?.image && !viste.has(m[k])) { viste.add(m[k]); daCaricare.push(m[k]) } }
+      // i programmi si lanciano tutti insieme e non si aspettano: aspettarli ritardava la comparsa di quasi un secondo
+      await aPezzi(subito); figure(subito)
+      while (daCaricare.length) { renderer.initTexture(daCaricare.shift()); await respiro() }
+      pronto = true; api.sporca()
+      primo.then(() => { figure(dopo); return aPezzi(dopo) }).then(() => Promise.allSettled([mFolla, mGruppo, mGiocatori])).then(() => { const tutti = []; scene.traverse(o => { if (siDisegna(o)) tutti.push(o) }); return aPezzi(tutti) }).catch(() => {}).then(() => { scaldato = 1 })
+    },
     disegna(t, fumo, foga, buio = 0) {
+      if (!pronto) return
+      if (daCaricare.length) renderer.initTexture(daCaricare.shift()); else if (scaldato === 1) { scaldato = 2; scalda() }
       tempo.value = t; salto.value = foga; led.offset.x = Math.floor(t * 40) / 2048
       telefoni.visible = buio > 0.01; telefoni.material.uniforms.uK.value = buio; renderer.toneMappingExposure = 1.15 - 0.62 * buio
       const dl = camera.position.distanceTo(luce.position), dietro = Math.hypot(camera.position.x, camera.position.z - P.CENTRO) > 83
       luce.visible = dietro && camera.position.y < 17; for (const m of interni) m.visible = luce.visible; fuori.visible = camera.position.y < 17.5 && Math.hypot(camera.position.x, camera.position.z - P.CENTRO) > 81; luce.material.opacity = 0.85 * THREE.MathUtils.smoothstep(dl, 1.5, 9)
-      nostri.gruppo.visible = camera.position.distanceToSquared(nostri.gruppo.children[0].position) < 2500; if (nostri.gruppo.visible) nostri.muovi(t)
+      nostri.gruppo.visible = !coperto && camera.position.distanceToSquared(nostri.gruppo.children[0].position) < 2500; if (nostri.gruppo.visible) { nostri.muovi(t); nostri.dettaglio(camera, stringi) }
       for (const s of copribili) s.visible = coreo.k < 0.6
       for (const b of bandiere) { const u = b.userData, q = t * u.v + u.f; b.rotation.set(Math.sin(q * 2) * 0.13, u.y + Math.sin(q - 0.7) * 0.5, Math.sin(q) * u.k); b.scale.setScalar(b === delTopo ? 1 - coreo.k * 0.45 : Math.max(0.001, 1 - coreo.k * 1.6)) } // con la coreografia su, le bandiere si abbassano
+      for (const b of bandiere) b.updateMatrixWorld()
+      for (const [m, lista] of mazzi) { lista.forEach((o, i) => o.matrixWorld.toArray(m.instanceMatrix.array, i * 16)); m.instanceMatrix.needsUpdate = true }
       for (const s of torce) s.scale.setScalar((1 - coreo.k * 0.85) * 4.2 + Math.sin(t * 17 + s.userData.f) * 0.5 + Math.sin(t * 29 + s.userData.f * 3) * 0.4)
       for (const s of sbuffi) {
         const u = s.userData, k = (u.f + t * u.v) % 1, [g, r, y, forza] = u.e, p = P.punto(g, r, y)
         s.position.set(p[0] + u.dx * (2 + k * 14), p[1] + 1 + k * u.sale, p[2] + u.dz * (2 + k * 8) - k * 5)
         s.scale.setScalar(2 + k * u.cresce)
         const d = s.position.distanceTo(camera.position)
-        s.material.opacity = Math.sin(Math.PI * Math.pow(k, 0.6)) * 0.95 * fumo * (1 - coreo.k) * forza * THREE.MathUtils.smoothstep(d, 3, 11)
+        s.material.opacity = Math.sin(Math.PI * Math.pow(k, 0.6)) * 0.95 * fumo * (1 - coreo.k) * forza * THREE.MathUtils.smoothstep(d, 3, 11); s.visible = s.material.opacity > 0.01
       }
-      if (renderer.shadowMap.autoUpdate) ombre(); else if (++giriOmbra % 2) { ombre(); renderer.shadowMap.needsUpdate = true }
+      // le ombre si ridisegnano quando cambia la zona, quando arriva qualcosa di nuovo o, vicino al gruppo che si muove, ogni pochi fotogrammi
+      const inTunnel = dietro && camera.position.y < 16.6 && Math.hypot(camera.position.x, camera.position.z - P.CENTRO) > 85; if (coperto !== inTunnel) { coperto = inTunnel; ultima.w = 0 }
+      const spostate = !coperto && ombre(), rifai = spostate || api.sporco || (++giriOmbra % ognitanto === 0 && camera.position.distanceToSquared(nostri.sedia.position) < 260)
+      if (rifai) { if (spostate || api.sporco) raccogli(); renderer.shadowMap.needsUpdate = true; api.sporco = false }
+      nostri.ombre(rifai); for (const m of [sedili.ombra, ...(schiera?.buie || [])]) m.visible = rifai && m.userData.quanti > 0
       dettaglio(); renderer.render(scene, camera); if (bagliore.attivo) bagliore.passa(t, 1 - nostri.adesivi.buio)
     },
   }

@@ -27,7 +27,7 @@ const giro = { x: 0, y: 0, vx: 0 }
 
 function misura() {
   const prova = document.createElement('div'); prova.style.cssText = 'position:absolute;height:100svh'; document.body.append(prova)
-  vh = prova.offsetHeight; prova.remove()
+  vh = prova.offsetHeight; prova.remove(); noiL = noiA = 0; for (const q of agganci) q.l = 0
   punti = tappe.flatMap(t => { t.cima = t.el.offsetTop; return t.nodi().map(([u, v]) => [t.cima + u * vh, v]) })
 }
 function daScroll(y) {
@@ -88,15 +88,18 @@ function sguardo() {
 }
 
 // ---------- cartellino "Noi siamo qui", si vede da centrocampo ----------
-const noi = $('#noi')
+const noi = $('#noi'); let noiL = 0, noiA = 0
+// si scrive nella pagina solo quello che cambia davvero
+const scritti = new WeakMap(), stile = (el, k, v) => { let m = scritti.get(el); if (!m) scritti.set(el, m = {}); if (m[k] !== v) el.style[k] = m[k] = v }
 function cartellino(mostra, W, H) {
   if (mostra) {
     tmp.copy(stadio.noi).project(stadio.camera)
-    const w = noi.offsetWidth, x = (tmp.x * 0.5 + 0.5) * W, y = (-tmp.y * 0.5 + 0.5) * H - noi.offsetHeight - 18
+    noiL ||= noi.offsetWidth; noiA ||= noi.offsetHeight
+    const w = noiL, x = (tmp.x * 0.5 + 0.5) * W, y = (-tmp.y * 0.5 + 0.5) * H - noiA - 18
     mostra = x > w / 2 + 6 && x < W - w / 2 - 6 && y > 64
     noi.style.transform = `translate(${x - w / 2}px,${y}px)`
   }
-  noi.style.opacity = mostra ? 1 : 0
+  stile(noi, 'opacity', mostra ? 1 : 0)
 }
 
 // ---------- oggetti da toccare: un bottone che segue ogni cosa, piu' il tocco diretto sull'oggetto ----------
@@ -113,18 +116,20 @@ function creaAgganci() {
   ]
   for (const [testo, azione, p, da, a] of elenco) {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'aggancio'; b.textContent = testo; b.hidden = true
-    b.addEventListener('click', () => scheda.apri(azione)); $('#agganci').append(b); agganci.push({ b, p, da, a })
+    b.addEventListener('click', () => scheda.apri(azione)); $('#agganci').append(b); agganci.push({ b, p, da, a, l: 0, h: 0 })
   }
 }
 function segui(W, H) {
-  for (const { b, p, da, a } of agganci) {
+  for (const q of agganci) {
+    const { b, p, da, a } = q
     let vede = T > da && T < a
     if (vede) { tmp.copy(p).project(stadio.camera); vede = tmp.z < 1 && Math.abs(tmp.x) < 1.4 } // non se ci si e' voltati dall'altra parte
     if (b.hidden === vede) b.hidden = !vede
     if (!vede) continue
     let x = (tmp.x * 0.5 + 0.5) * W, y = (-tmp.y * 0.5 + 0.5) * H
-    const w = b.offsetWidth / 2 + 8; x = clamp(x, w, W - w); y = clamp(y, 84, vh - b.offsetHeight / 2 - 12)
-    b.style.translate = `${x}px ${y}px`
+    if (!q.l) { q.l = b.offsetWidth; q.h = b.offsetHeight }
+    const w = q.l / 2 + 8; x = clamp(x, w, W - w); y = clamp(y, 84, vh - q.h / 2 - 12)
+    stile(b, 'translate', `${x.toFixed(1)}px ${y.toFixed(1)}px`)
   }
 }
 const sotto = e => stadio.trova((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / $('#stadio').clientHeight) * 2)
@@ -152,20 +157,31 @@ function accendi(i) { anni.forEach((b, j) => b.setAttribute('aria-pressed', Stri
 
 // ---------- ciclo ----------
 const numero = $('#numero'), contatore = $('#contatore'), guarda = $('#guarda'), scorri = $('#scorri')
-let prima = 0, tempo = 0, lenti = 0, conta = 0, somma = 0, resa = 1, risparmio = false, basta = false, mediaPrima = 0
+let prima = 0, tempo = 0, conta = 0, somma = 0, altezza = 1, larghezza = 1, filaPrima = 0
+const finestra = $('#scheda')
+// Se il dispositivo fatica si scende di un gradino, un po' per volta: [risoluzione, risparmio]. Se poi va liscio a lungo si riprova a salire, una volta sola.
+const GRADINI = [[1, 0], [0.85, 0], [0.72, 0], [0.72, 1], [0.6, 1], [0.5, 1]]
+// Se due gradini non servono a niente (telefono in risparmio energetico, fermo a 30 al secondo) si torna nitidi, con ombre e folla piu' leggere, e basta.
+let gradino = 0, liscio = 0, riprovato = false, risparmio = false, inutili = 0, mediaPrima = 0, basta = false
+function resa(k) { gradino = k; const [q, eco] = GRADINI[k]; if (eco && !risparmio) { risparmio = true; stadio.economia() } stadio.qualita(q); conta = somma = 0 }
+let regola = passato => {
+  if (basta || !stadio.caldo || passato > 0.25 || document.hidden) return // pagina appena tornata davanti, non conta
+  conta++; somma += passato; if (conta < 40) return
+  const media = somma / conta; conta = somma = 0
+  if (media > 0.0235 && mediaPrima) { inutili = media > mediaPrima * 0.92 ? inutili + 1 : 0; if (inutili === 2) { basta = true; if (!risparmio) { risparmio = true; stadio.economia(); resa(0) } return } }
+  if (media > 0.0235 && gradino < GRADINI.length - 1) { liscio = 0; mediaPrima = media; resa(Math.min(GRADINI.length - 1, gradino + (media > 0.045 ? 2 : 1))) }
+  else if (media < 0.0178 && gradino && !riprovato && ++liscio > 14) { riprovato = true; resa(gradino - 1) }
+}
 function quadro(ora) {
   if (!attivo3d) return
   requestAnimationFrame(quadro)
-  const passato = Math.min(0.3, (ora - prima) / 1000 || 0.016), dt = Math.min(0.05, passato); prima = ora; tempo += dt
+  const passato = Math.min(0.3, (ora - prima) / 1000 || 0.016), dt = Math.min(0.05, passato); prima = ora
+  // finche' lo stadio si prepara, o con una finestra aperta sopra, non si ridisegna: resta ferma l'ultima immagine
+  if (!stadio.pronto || (finestra.open && !finestra.classList.contains('staccato') && !stadio.nostri.adesivi.buio)) return
+  tempo += dt; const scrollY = window.scrollY
   s += (scrollY - s) * (1 - Math.exp(-passato * 9)); if (Math.abs(scrollY - s) < 0.3) s = scrollY
   T = daScroll(s)
-  // se il dispositivo fatica: prima ombre e folla piu' leggere, poi la risoluzione
-  if (passato < 0.25) { conta++; somma += passato; if (passato > 0.026) lenti++ }
-  if (conta === 90) { if (lenti > 45) { if (!risparmio) { risparmio = true; stadio.economia() } else if (!basta) {
-      const media = somma / conta
-      if (mediaPrima && media > mediaPrima * 0.9) { basta = true; resa += 0.14; stadio.qualita(resa) } // non e' servito: meglio nitido
-      else if (resa > 0.55) { mediaPrima = media; resa -= 0.14; stadio.qualita(resa) } else basta = true
-    } } conta = lenti = somma = 0 }
+  regola(passato)
   libero = T > 4.97 && T < 5.03
   if (!trascina) { giro.x += giro.vx * dt; giro.vx *= Math.exp(-dt * 3) }
   // da fermi si guarda dove si vuole, appena si riprende a scorrere lo sguardo torna sulla strada
@@ -179,36 +195,39 @@ function quadro(ora) {
   stadio.coreo.aggiorna(dt, inCampo > 0.6)
   barra.classList.toggle('visibile', inCampo > 0.85)
   stadio.camera.position.copy(pos); stadio.camera.lookAt(mira)
-  stadio.nostri.adesivi.muovi(passato, stadio.camera, innerWidth, stadio.renderer.domElement.clientHeight, tempo)
+  stadio.nostri.adesivi.muovi(passato, stadio.camera, larghezza, altezza, tempo)
   const siGioca = T > 1.75; stadio.partita.gruppo.visible = siGioca
-  if (siGioca) { stadio.partita.aggiorna(dt, versoCampo || inCampo > 0.5 ? evita : null); stadio.partita.disegna(pos) }
-  if (numero.textContent !== String(fila)) numero.textContent = fila
+  if (siGioca) { stadio.partita.aggiorna(dt, versoCampo || inCampo > 0.5 ? evita : null); stadio.partita.disegna(pos, stadio.camera) }
+  if (T > 3.3) stadio.coreo.prepara()
+  if (filaPrima !== fila) { filaPrima = fila; numero.textContent = fila }
   contatore.classList.toggle('arrivato', fila >= 61) // al 61 il numero diventa il logo
 
   for (const t of tappe) {
     if (!t.vista) continue
     const u = (s - t.cima) / vh, [a, b] = t.vista
     const entra = smoothstep(u, a - 0.4, a), esce = smoothstep(u, b, b + 0.4), o = entra * (1 - esce)
-    t.quadro.style.opacity = o; t.quadro.classList.toggle('attivo', o > 0.6)
-    t.quadro.style.visibility = ''
+    stile(t.quadro, 'opacity', +o.toFixed(3)); t.quadro.classList.toggle('attivo', o > 0.6)
   }
   guarda.classList.toggle('visibile', libero); document.body.classList.toggle('gira', libero)
   const scritta = inCampo > 0.85 ? 'Sei a centrocampo. Trascina per guardarti intorno.' : inCampo > 0.15 ? (versoCampo ? 'Si va a centrocampo...' : 'Si torna al 61...') : 'Sei al 61. Trascina per guardarti intorno.'
   if (dove.textContent !== scritta) dove.textContent = scritta
   stadio.disegna(tempo, T < 2.1 ? 0.25 : T < 3.4 ? 0.55 : 1, T > 5.2 ? 1 : 0.4, smoothstep(T, 5.25, 5.95))
   invito(ora)
-  segui(innerWidth, stadio.renderer.domElement.clientHeight)
-  cartellino(inCampo > 0.97, innerWidth, stadio.renderer.domElement.clientHeight)
+  segui(larghezza, altezza)
+  cartellino(inCampo > 0.97, larghezza, altezza)
 }
 
 // ---------- "Scorri": torna ogni volta che uno resta fermo ----------
-let mosso = performance.now(), dov = -1
+let mosso = performance.now(), dov = -1, giriInvito = 0, fondoPagina = 0
 function invito(ora) {
+  const scrollY = window.scrollY
   if (Math.abs(scrollY - dov) > 2 || corsa || trascina || $('#scheda').open) { mosso = ora; dov = scrollY }
-  const inizio = scrollY < vh * 0.1, fondo = scrollY > radice.scrollHeight - innerHeight - vh * 0.15
+  const inizio = scrollY < vh * 0.1, fondo = scrollY > fondoPagina - vh * 0.15
   scorri.classList.toggle('visibile', !fondo && !versoCampo && ora - mosso > (inizio ? 900 : 2600))
   scorri.classList.toggle('inizio', inizio); scorri.classList.toggle('solo', inizio || guarda.classList.contains('visibile'))
   // se sotto c'e' gia' il tasto delle coreografie ci si mette sopra
+  if (giriInvito++ % 15) return // misurare costa: basta ogni tanto
+  fondoPagina = radice.scrollHeight - innerHeight
   const sotto = guarda.classList.contains('visibile') ? guarda : null
   scorri.style.setProperty('--su', sotto ? `${Math.round(vh - sotto.getBoundingClientRect().top)}px` : '0px')
 }
@@ -282,7 +301,8 @@ function fotografa() {
 }
 function adatta() {
   const canvas = $('#stadio')
-  stadio?.taglia(canvas.clientWidth, canvas.clientHeight)
+  larghezza = canvas.clientWidth; altezza = canvas.clientHeight; fondoPagina = radice.scrollHeight - innerHeight
+  stadio?.taglia(larghezza, altezza)
   radice.className = 'sale'; misura()
   if (stadio) inquadrature()
   const ciSta = tappe.filter(t => t.vista).every(t => { const q = t.quadro, st = getComputedStyle(q); return q.firstElementChild.offsetHeight <= vh - parseFloat(st.paddingTop) - parseFloat(st.paddingBottom) + 4 })
@@ -294,11 +314,12 @@ function adatta() {
   }
 }
 await Promise.all(['16px "Russo One"', '16px Satisfy', '500 16px "Exo 2"', '700 16px "Exo 2"'].map(f => document.fonts.load(f))).catch(() => {})
-try { stadio = creaOlimpico($('#stadio'), { leggero }); creaAgganci(); stadio.coreo.cambia = accendi; stadio.avvisa = () => { if (!attivo3d && !inCoda) inCoda = requestAnimationFrame(fotografa) } } catch (e) { console.warn('3D non disponibile, uso la versione ferma', e) }
+try { stadio = await creaOlimpico($('#stadio'), { leggero }); creaAgganci(); stadio.coreo.cambia = accendi; stadio.avvisa = () => { if (!attivo3d && !inCoda) inCoda = requestAnimationFrame(fotografa) } } catch (e) { console.warn('3D non disponibile, uso la versione ferma', e) }
 adatta()
 if (attivo3d && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView()
-$('#stadio').classList.toggle('pronto', !!stadio)
+if (stadio && attivo3d) { s = scrollY; T = daScroll(s); camera(T); stadio.camera.position.copy(pos); stadio.camera.lookAt(mira) } // si prepara per primo quello che si ha davanti
+stadio?.prepara().then(() => { const mostra = () => { $('#stadio').classList.add('pronto'); requestAnimationFrame(stadio.mostrato) }; if (attivo3d) requestAnimationFrame(() => requestAnimationFrame(mostra)); else { fotografa(); mostra() } })
 let lw = innerWidth, lh = innerHeight
 addEventListener('resize', () => { if (innerWidth !== lw || Math.abs(innerHeight - lh) > 130) { lw = innerWidth; lh = innerHeight; adatta() } })
 fermo.addEventListener('change', adatta)
-if (import.meta.env.DEV) window.g61 = { stadio, giro, get T() { return T } }
+if (import.meta.env.DEV) window.g61 = { stadio, giro, resa, fissa: () => { regola = () => {} }, get T() { return T }, vai(t, c = 0) { const k = inCampo; inCampo = c; camera(t); inCampo = k; stadio.camera.position.copy(pos); stadio.camera.lookAt(mira) } }

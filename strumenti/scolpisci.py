@@ -210,7 +210,7 @@ def giocatori(nome, liv):  # chi gioca: braccia larghe e gambe dritte, a muoverl
             s = 1 if i == 0 else -1; _, go, c = braccio(c, s); u = (c - go) / np.linalg.norm(c - go); z.add(lambda p: mano(p, c - u * .055, u, V(-s, 0, .2), False, s), c - .15, c + .15, h * .5, 'pelle')
         P[k] = z.fine()
     scrivi(nome, P)
-D = 'public/modelli/'
+D = 'strumenti/grezzi/' # poi: node strumenti/snellisci.mjs
 cosa = sys.argv[1] if len(sys.argv) > 1 else 'tutto'
 if cosa in ('a', 'tutto'): vicine(D + 'gruppo.bin', 1.7, 1.3)
 if cosa in ('b', 'tutto'): vicine(D + 'gruppo-tel.bin', 2.05, 1.8)
