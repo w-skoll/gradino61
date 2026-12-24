@@ -5,6 +5,7 @@ import { GRUPPI } from './gruppi.js'
 import { creaNostri, seggiolino } from './nostri.js'
 import { creaCoreografie } from './coreografie.js'
 import { creaGiocatori } from './giocatori.js'
+import { creaBagliore } from './bagliore.js'
 import { RUMORE, SCALA, caricaModelli, folla as vestiFolla } from './persone.js'
 
 const base = import.meta.env.BASE_URL
@@ -43,13 +44,13 @@ export function creaOlimpico(canvas, { leggero }) {
   renderer.setPixelRatio(Math.min(devicePixelRatio, leggero ? 1.5 : 1.75))
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.15
-  const scene = new THREE.Scene()
+  const scene = new THREE.Scene(), bagliore = creaBagliore(renderer, { leggero })
   // cielo di Roma di notte: blu profondo in alto, caldo dove arrivano le luci della citta'
   { const c = document.createElement('canvas'); c.width = 8; c.height = 256; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, '#070914'); g.addColorStop(0.3, '#11101f'); g.addColorStop(0.46, '#2a1822'); g.addColorStop(0.52, '#4a2524'); g.addColorStop(1, '#170b14'); x.fillStyle = g; x.fillRect(0, 0, 8, 256)
     const t = new THREE.CanvasTexture(c); t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace; scene.background = t }
   scene.fog = new THREE.FogExp2('#3b1a22', 0.0042)
   const camera = new THREE.PerspectiveCamera(60, 1, 0.12, 600)
-  scene.add(new THREE.HemisphereLight('#c4c0d2', '#4a2a28', 1.15))
+  scene.add(new THREE.HemisphereLight('#c4c0d2', '#5a3632', 1.45))
   const fari = new THREE.DirectionalLight('#fff1dc', 2.7); fari.position.set(30, 70, -60); scene.add(fari, fari.target)
   // ombre vere solo intorno a chi guarda: la zona illuminata si sposta con la camera
   const VERSO = new THREE.Vector3(30, 70, -60).normalize(), RAGGIO = leggero ? 7 : 10, LATO = leggero ? 1024 : 2048
@@ -120,7 +121,7 @@ export function creaOlimpico(canvas, { leggero }) {
   for (const f of file) {
     const r = P.raggio(f), y = P.quota(f), sotto = f < 40
     const alz = sotto ? P.ALZATA_SOTTO : P.ALZATA_SOPRA, pas = sotto ? P.PASSO_SOTTO : P.PASSO_SOPRA
-    const taglia = f > 40 && f < 44 // qui sotto passano le uscite
+    const taglia = f > 40 && f < 46 // qui sotto passano le uscite
     if (f !== 1 && f !== 41) { if (taglia) { striscia(r, y - alz, r, y, cemento, resto); fuoriBlocchi(r, y - alz, r, y) } else striscia(r, y - alz, r, y) }
     if (taglia) { striscia(r, y, r + pas, y, cemento, resto); fuoriBlocchi(r, y, r + pas, y) } else striscia(r, y, r + pas, y)
   }
@@ -141,14 +142,16 @@ export function creaOlimpico(canvas, { leggero }) {
   const varco = g => P.SCALE_SOPRA.some(s => Math.abs(Math.abs(g) - s) < 0.95)
   const tagli = BLOCCHI.flat(); for (let g = -P.ARCO; g <= P.ARCO; g += 0.5) tagli.push(g)
   tagli.sort((a, b) => a - b)
-  const MURO = 16.5, ringhiere = [] // muretto basso in cemento, sopra il vetro
+  const MURO = 15.62, ringhiere = [] // muretto basso in cemento, sopra il vetro
   for (let i = 1; i < tagli.length; i++) {
     const g = tagli[i - 1], h = tagli[i], m = (g + h) / 2; if (h - g < 0.001 || BLOCCHI.some(([a, b]) => m > a && m < b)) continue
     if (varco(m)) { // gradini che salgono dal ballatoio alla fila 41
-      for (let i = 0; i < 5; i++) {
-        const r = 82.3 + i * 0.14, y = 14.5 + i * 0.34
-        arco(cemento, g, h, r, y, r, y + 0.34); arco(cemento, g, h, r, y + 0.34, r + 0.14, y + 0.34)
+      const passi = 2, dr = (83 - P.BALLATOIO.scala) / passi, dy = (P.quota(41) - 14.5) / passi
+      for (let i = 0; i < passi; i++) {
+        const r = P.BALLATOIO.scala + i * dr, y = 14.5 + i * dy
+        arco(cemento, g, h, r, y, r, y + dy); arco(cemento, g, h, r, y + dy, r + dr, y + dy)
       }
+      for (const e of [g, h]) if (!varco(e + (e === g ? -0.25 : 0.25))) for (let i = 0; i < passi; i++) { const r = P.BALLATOIO.scala + i * dr, y = 14.5 + (i + 1) * dy; cemento.add(P.punto(e, r, 14.5), P.punto(e, 83, 14.5), P.punto(e, 83, y), P.punto(e, r, y)) } // fianchi
     } else {
       for (const r of [82.8, 83]) arco(cemento, g, h, r, 14.5, r, MURO)
       arco(cemento, g, h, 82.8, MURO, 83, MURO)
@@ -175,14 +178,14 @@ export function creaOlimpico(canvas, { leggero }) {
     }
     for (const g of [g0, g1]) q.add(P.punto(g, r0, y0), P.punto(g, r1, y0), P.punto(g, r1, y1), P.punto(g, r0, y1))
   }
-  const uscite = new Quadri(), SOL = P.SOLETTA, porteY = SOL - 0.42
+  const uscite = new Quadri(), SOL = P.SOLETTA, porteY = SOL - 0.42, FONDO = P.raggio(45) + P.PASSO_SOPRA
   for (const [g0, g1] of BLOCCHI) {
     const nostra = g0 < P.TUNNEL.g && g1 > P.TUNNEL.g // la nostra e' un'apertura sola, larga come le tre rampe
     const porte = nostra ? [[P.TUNNEL.g0, P.TUNNEL.g1]] : [[g0 + P.PORTE[0], g0 + P.PORTE[1]], [g1 - P.PORTE[1], g1 - P.PORTE[0]]]
     for (const [a, b] of nostra ? [[g0, porte[0][0]], [porte[0][1], g1]] : [[g0, porte[0][0]], [porte[0][1], porte[1][0]], [porte[1][1], g1]]) arco(cemento, a, b, 82.8, 14.5, 82.8, porteY)
     // soletta: la trave davanti sporge, sopra si sta affacciati
-    arco(cemento, g0, g1, 82.7, porteY, 82.7, SOL); arco(cemento, g0, g1, 82.7, porteY, 82.8, porteY); arco(cemento, g0, g1, 82.7, SOL, 85.04, SOL)
-    for (const g of [g0, g1]) cemento.add(P.punto(g, 82.7, 14.5), P.punto(g, 85.04, 14.5), P.punto(g, 85.04, SOL), P.punto(g, 82.7, SOL))
+    arco(cemento, g0, g1, 82.7, porteY, 82.7, SOL); arco(cemento, g0, g1, 82.7, porteY, 82.8, porteY); arco(cemento, g0, g1, 82.7, SOL, FONDO, SOL)
+    for (const g of [g0, g1]) cemento.add(P.punto(g, 82.7, 14.5), P.punto(g, FONDO, 14.5), P.punto(g, FONDO, SOL), P.punto(g, 82.7, SOL))
     ringhiere.push([g0, g1, 82.78, SOL])
     for (const [a, b] of porte) {
       const c = (a + b) / 2; uscite.add(...[[-1, 0], [1, 0], [1, 1], [-1, 1]].map(([u, v]) => P.punto(c - u * 0.36, 82.68, porteY + 0.07 + v * 0.28)))
@@ -394,6 +397,8 @@ export function creaOlimpico(canvas, { leggero }) {
     const l = 0.6 * m
     bordi.add(P.punto(g - l, r - 0.03, y + 0.006), P.punto(g + l, r - 0.03, y + 0.006), P.punto(g + l, r + 0.06, y + 0.006), P.punto(g - l, r + 0.06, y + 0.006))
   }
+  { const g = P.NOI.scalaSopra, r = P.BALLATOIO.scala, l = 0.6 * 57.296 / r // i due scalini dal ballatoio
+    for (const [a, y] of [[r, 14.9], [r + P.PASSO_SOPRA, 15.3]]) bordi.add(P.punto(g - l, a - 0.03, y + 0.006), P.punto(g + l, a - 0.03, y + 0.006), P.punto(g + l, a + 0.06, y + 0.006), P.punto(g - l, a + 0.06, y + 0.006)) }
   scene.add(new THREE.Mesh(numeri.geo(), new THREE.MeshBasicMaterial({ map: scritte, transparent: true, side: THREE.DoubleSide })))
   scene.add(new THREE.Mesh(bordi.geo(), new THREE.MeshLambertMaterial({ color: '#d9a313', side: THREE.DoubleSide })))
 
@@ -433,6 +438,30 @@ export function creaOlimpico(canvas, { leggero }) {
   const porta = mergeGeometries([[-3.66, 1.22, 0.12, 2.44], [3.66, 1.22, 0.12, 2.44], [0, 2.44, 7.44, 0.12]].map(([x, y, w, h]) => new THREE.BoxGeometry(w, h, 0.12).translate(x, y, 0)))
   for (const z of [52.5, -52.5]) { const m = new THREE.Mesh(porta, new THREE.MeshBasicMaterial({ color: '#f4f4ee' })); m.position.z = z; scene.add(m) }
 
+  // reti, bandierine e tabelloni luminosi a bordo campo
+  const maglia = tela(64, 64, (x, w, h) => { x.strokeStyle = 'rgba(245,245,240,.85)'; x.lineWidth = 5; x.strokeRect(0, 0, w, h) }); maglia.wrapS = maglia.wrapT = THREE.RepeatWrapping
+  const rete = new Quadri(), F = 5
+  for (const s of [1, -1]) {
+    const z = 52.5 * s, d = z + 2 * s, e = z + 0.9 * s, A = [-3.66, 0, d], B = [3.66, 0, d], C = [3.66, 2.44, e], D = [-3.66, 2.44, e]
+    rete.add(A, B, C, D, [0, 0, 7.3 * F, 0, 7.3 * F, 2.7 * F, 0, 2.7 * F]); rete.add(D, C, [3.66, 2.44, z], [-3.66, 2.44, z], [0, 0, 7.3 * F, 0, 7.3 * F, 0.9 * F, 0, 0.9 * F])
+    for (const x of [-3.66, 3.66]) rete.add([x, 0, z], [x, 0, d], [x, 2.44, e], [x, 2.44, z], [0, 0, 2 * F, 0, 0.9 * F, 2.44 * F, 0, 2.44 * F])
+  }
+  scene.add(new THREE.Mesh(rete.geo(), new THREE.MeshBasicMaterial({ map: maglia, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide })))
+  const led = tela(2048, 64, (x, w, h) => {
+    x.fillStyle = '#5c0d1c'; x.fillRect(0, 0, w, h); x.fillStyle = '#fab906'; x.fillRect(w / 2, 0, w / 2, h); x.textBaseline = 'middle'; x.textAlign = 'center'; x.font = '46px "Russo One"'
+    for (const [t, c, k] of [['GRADINO 61', '#ffc21a', 0.125], ['CURVA SUD', '#fff4dc', 0.375], ['SETTORE 19AD', '#7b1022', 0.625], ['IO CI SARÒ!', '#7b1022', 0.875]]) { x.fillStyle = c; x.fillText(t, w * k, h / 2 + 3) }
+    x.fillStyle = 'rgba(0,0,0,.16)'; for (let i = 0; i < w; i += 4) x.fillRect(i, 0, 1, h); for (let i = 0; i < h; i += 4) x.fillRect(0, i, w, 1)
+  }); led.wrapS = THREE.RepeatWrapping
+  const luminosi = new Quadri(), dorsi = new Quadri()
+  for (const [a, b] of [[[30, 57], [5, 57]], [[5, 57], [-5, 57]], [[-5, 57], [-30, 57]], [[-30, -57], [30, -57]], [[-35.9, 50], [-35.9, -50]], [[35.9, -50], [35.9, 50]]]) {
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l, o = -0.12, k = (a[0] + a[1]) / 29, u = [k, 0, k + l / 29, 0, k + l / 29, 1, k, 1]
+    luminosi.add([a[0], 0.06, a[1]], [b[0], 0.06, b[1]], [b[0], 0.96, b[1]], [a[0], 0.96, a[1]], u)
+    dorsi.add([a[0] + nx * o, 0, a[1] + nz * o], [b[0] + nx * o, 0, b[1] + nz * o], [b[0] + nx * o, 0.98, b[1] + nz * o], [a[0] + nx * o, 0.98, a[1] + nz * o])
+  }
+  scene.add(new THREE.Mesh(luminosi.geo(), new THREE.MeshBasicMaterial({ map: led, side: THREE.DoubleSide })), new THREE.Mesh(dorsi.geo(), new THREE.MeshBasicMaterial({ color: '#3d3f48', side: THREE.DoubleSide })))
+  const angoli = new THREE.InstancedMesh(mergeGeometries([new THREE.CylinderGeometry(0.03, 0.03, 1.5, 6).translate(0, 0.75, 0), new THREE.BoxGeometry(0.42, 0.3, 0.02).translate(0.22, 1.33, 0)]), new THREE.MeshLambertMaterial({ color: '#fab906' }), 4)
+  ;[[34, 52.5], [-34, 52.5], [34, -52.5], [-34, -52.5]].forEach(([x, z], i) => angoli.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, 0, z))); scene.add(angoli)
+
   const partita = creaGiocatori({ scene, modelli: caricaModelli(`${base}modelli/giocatori.bin`), leggero, sporca: () => api.sporca() })
 
   // ---------- copertura ----------
@@ -455,11 +484,23 @@ export function creaOlimpico(canvas, { leggero }) {
   scene.add(new THREE.Mesh(tetto.geo(), new THREE.MeshBasicMaterial({ map: membrana, color: '#a89ca0', side: THREE.DoubleSide })))
   const reticolo = tela(128, 128, (x, w, h) => { x.strokeStyle = '#d9d2cf'; x.lineWidth = 7; x.strokeRect(-4, 4, w + 8, h - 8); x.beginPath(); x.moveTo(0, h); x.lineTo(w / 2, 0); x.lineTo(w, h); x.stroke() })
   scene.add(new THREE.Mesh(traliccio.geo(), new THREE.MeshBasicMaterial({ map: reticolo, color: '#94888b', alphaTest: 0.4, side: THREE.DoubleSide })))
+  // travi a raggiera sotto la membrana e anello di bordo
+  const travi = new Quadri(), anelli = new Quadri()
+  for (let k = 1; k < giro.length; k++) {
+    const a = giro[k - 1], b = giro[k]
+    travi.add(P.suAnello(a, 109, 31.7), P.suAnello(a, 65.4, 34.9), P.suAnello(a, 65.4, 36.4), P.suAnello(a, 109, 33.2), [0, 0, 22, 0, 22, 1, 0, 1])
+    for (const [r, y, d] of [[65.2, 36.4, 0.35], [65.2, 34.8, 0.22], [80, 33.75, 0.16], [95, 32.7, 0.16]]) anelli.add(P.suAnello(a, r, y - d), P.suAnello(b, r, y - d), P.suAnello(b, r, y + d), P.suAnello(a, r, y + d))
+  }
+  const graticcio = tela(64, 64, (x, w, h) => { x.strokeStyle = '#fff'; x.lineWidth = 9; x.beginPath(); x.moveTo(0, 5); x.lineTo(w, 5); x.moveTo(0, h - 5); x.lineTo(w, h - 5); x.stroke(); x.lineWidth = 6; x.beginPath(); x.moveTo(0, h); x.lineTo(w / 2, 0); x.lineTo(w, h); x.stroke() }); graticcio.wrapS = THREE.RepeatWrapping
+  scene.add(new THREE.Mesh(travi.geo(), new THREE.MeshBasicMaterial({ map: graticcio, color: '#8f8587', alphaTest: 0.35, alphaToCoverage: true, side: THREE.DoubleSide })), new THREE.Mesh(anelli.geo(), new THREE.MeshBasicMaterial({ color: '#a39a99', side: THREE.DoubleSide })))
   const alone = tela(128, 128, (x, w) => { const g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, '#fff'); g.addColorStop(0.18, 'rgba(255,248,230,.85)'); g.addColorStop(0.45, 'rgba(255,225,180,.16)'); g.addColorStop(1, 'rgba(255,220,170,0)'); x.fillStyle = g; x.fillRect(0, 0, w, w) })
   const luci = []
-  giro.forEach((c, i) => { if (c.t !== undefined ? i % 2 === 0 : c.g !== undefined && Math.abs(c.g) > 34 && i % 3 === 0) luci.push(...P.suAnello(c, 65.5, 35.6)) })
+  giro.forEach((c, i) => { if (c.t !== undefined ? i % 2 === 0 : c.g !== undefined && Math.abs(c.g) > 34 && i % 3 === 0) {
+    const p = P.suAnello(c, 65.5, 35.6), q = P.suAnello(giro[(i + 1) % giro.length], 65.5, 35.6), l = Math.max(0.1, Math.hypot(q[0] - p[0], q[2] - p[2])) // batterie da cinque fari
+    for (let k = -2; k <= 2; k++) luci.push(p[0] + ((q[0] - p[0]) * k * 0.62) / l, p[1], p[2] + ((q[2] - p[2]) * k * 0.62) / l)
+  } })
   const gl = new THREE.BufferGeometry(); gl.setAttribute('position', new THREE.Float32BufferAttribute(luci, 3))
-  scene.add(new THREE.Points(gl, new THREE.PointsMaterial({ map: alone, size: 9, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })))
+  scene.add(new THREE.Points(gl, new THREE.PointsMaterial({ map: alone, size: 5.5, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })))
 
   // ---------- tabelloni ----------
   const schermo = tela(1024, 320, (x, w, h) => {
@@ -530,6 +571,9 @@ export function creaOlimpico(canvas, { leggero }) {
   const gente = vicini.map(persona), metri = vicini.map(([g, f]) => Math.abs(daScala(g, f)))
   // chi sale con noi nella scalinata interna
   const salgono = [[5.2, 86.2], [8.9, 87.2], [7.75, 85.7], [5.75, 89.4], [8.4, 90.6], [6.6, 87.4], [5.5, 101.4], [8.8, 102.6], [7, 104.3], [5.3, 105.7], [8.3, 106.9], [7.5, 113], [6.1, 114.6], [9.4, 117], [3.6, 118.5], [7.2, 122], [11.4, 121], [5, 127], [8.6, 131]].map(([g, r]) => ({ p: P.punto(g, r, P.pavimentoTunnel(((o = r > 98 ? N.piano : N.cima) => Math.floor((r - o) / N.pedata + 1) * N.pedata + o - 0.001)())), a: Math.PI - g / 57.296, s: 0.96 + caso() * 0.08, l: 1.05, b: 'dentro' }))
+  // ombra di contatto sotto ogni persona, anche dove le ombre vere non arrivano
+  { const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.95, 0.66).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tela(64, 64, (x, w) => { const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(0,0,0,.85)'); g.addColorStop(0.45, 'rgba(0,0,0,.5)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, w, w) }), color: '#0a0608', transparent: true, depthWrite: false }), gente.length)
+    gente.forEach((e, i) => { tmp.position.set(e.p[0], e.p[1] + 0.012, e.p[2]); tmp.rotation.set(0, e.a, 0); tmp.scale.set(1, 1, 1); tmp.updateMatrix(); m.setMatrixAt(i, tmp.matrix) }); m.frustumCulled = false; scene.add(m) }
   // niente braccia alzate subito davanti ai nostri occhi
   const davanti = ([g, f]) => (f > 51 && f < 62 && Math.abs(daScala(g, f)) < 3.6) || (f > 28 && f < 39 && Math.abs(g - N.g) < 4)
   const posaDi = i => (davanti(vicini[i]) ? 0 : [0, 1, 0, 2, 0][i % 5]), NOMI = ['giu', 'su', 'pugno']
@@ -728,7 +772,7 @@ export function creaOlimpico(canvas, { leggero }) {
 
   // la luce dello stadio in fondo alla scalinata: si spegne quando ci arrivi
   const luce = new THREE.Sprite(new THREE.SpriteMaterial({ map: fiamma, color: '#ffc890', transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, fog: false }))
-  luce.position.set(...P.punto(N.g, 82.9, 15.9)); luce.scale.set(15, 8, 1); scene.add(luce)
+  luce.position.set(...P.punto(N.g, 82.9, 15.7)); luce.scale.set(15, 8, 1); scene.add(luce)
   nostri.gruppo.traverse(m => m.userData.azione && toccabili.push(m))
   const raggio = new THREE.Raycaster(), mirino = new THREE.Vector2(); let fovBase = 60, giriOmbra = 0
   const api = {
@@ -738,10 +782,10 @@ export function creaOlimpico(canvas, { leggero }) {
     // cosa c'e' sotto il dito o il puntatore (coordinate da -1 a 1)
     tocca(x, y, lontano = 9) { raggio.setFromCamera(mirino.set(x, y), camera); raggio.far = lontano; return raggio.intersectObjects(toccabili, false)[0]?.object.userData.azione },
     // k = risoluzione; economia = ombre a quadri alterni e meno gente scolpita
-    economia() { SOGLIE.forEach((d, i) => { SOGLIE[i] = d * 0.4 }); ultimaVista.identity(); renderer.shadowMap.autoUpdate = false },
+    economia() { SOGLIE.forEach((d, i) => { SOGLIE[i] = d * 0.4 }); ultimaVista.identity(); renderer.shadowMap.autoUpdate = false; bagliore.attivo = false },
     qualita(k) { renderer.setPixelRatio(Math.min(devicePixelRatio, leggero ? 1.5 : 1.75) * k) },
     disegna(t, fumo, foga, buio = 0) {
-      tempo.value = t; salto.value = foga
+      tempo.value = t; salto.value = foga; led.offset.x = Math.floor(t * 40) / 2048
       telefoni.visible = buio > 0.01; telefoni.material.uniforms.uK.value = buio; renderer.toneMappingExposure = 1.15 - 0.62 * buio
       const dl = camera.position.distanceTo(luce.position), dietro = Math.hypot(camera.position.x, camera.position.z - P.CENTRO) > 83
       luce.visible = dietro && camera.position.y < 17; for (const m of interni) m.visible = luce.visible; fuori.visible = camera.position.y < 17.5 && Math.hypot(camera.position.x, camera.position.z - P.CENTRO) > 81; luce.material.opacity = 0.85 * THREE.MathUtils.smoothstep(dl, 1.5, 9)
@@ -757,7 +801,7 @@ export function creaOlimpico(canvas, { leggero }) {
         s.material.opacity = Math.sin(Math.PI * Math.pow(k, 0.6)) * 0.95 * fumo * (1 - coreo.k) * forza * THREE.MathUtils.smoothstep(d, 3, 11)
       }
       if (renderer.shadowMap.autoUpdate) ombre(); else if (++giriOmbra % 2) { ombre(); renderer.shadowMap.needsUpdate = true }
-      dettaglio(); renderer.render(scene, camera)
+      dettaglio(); renderer.render(scene, camera); if (bagliore.attivo) bagliore.passa(t)
     },
   }
   return api

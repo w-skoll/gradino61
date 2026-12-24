@@ -3,8 +3,9 @@
 // Nell'immagine la larghezza sono i 124 gradi della curva, l'altezza va dalla fila 1 alla 75.
 // Alfa piena = dentro la foto, alfa a meta' = lati fuori foto, riempiti con i colori presi dalla foto.
 // Sono tutte foto riprese da davanti e stese in modo che da centrocampo si vedano come nella foto.
-// Foto: asroma.com (1999, 2015), asrtalenti.altervista.org (1994, 2010, aprile e settembre 2025),
-// vocegiallorossa.it (2020), Federico Farcomeni per terraceedition.com (gennaio 2025), asromaultras.org (maggio 2025), romatoday.it (2026).
+// Foto: asroma.com (1999, 2015), asrtalenti.altervista.org (1994, 2010, 2017, 2024, aprile e settembre 2025),
+// vocegiallorossa.it (2020), Federico Farcomeni per terraceedition.com (gennaio 2025), asromaultras.org (maggio 2025),
+// corrieredellosport.it (2013, 2014, gennaio 2026), romatoday.it (maggio 2026).
 // Bandiera di Mancini (public/img/topo.webp): foto fornita dal gruppo.
 import * as THREE from 'three'
 import * as P from './pianta.js'
@@ -16,13 +17,18 @@ export const COREOGRAFIE = [
   { foto: '1994', anno: '1994', nome: "C'è solo l'AS Roma", partita: 'Lazio-Roma 0-3, 27 novembre 1994' },
   { foto: '1999', anno: '1999', nome: 'Maggior di Roma', partita: 'Roma-Lazio 4-1, 21 novembre 1999' },
   { foto: '2010', anno: '2010', nome: 'La storia che vi condanna', partita: 'Lazio-Roma 1-2, 18 aprile 2010' },
+  { foto: '2013', anno: '2013', nome: 'Il mio nome', partita: 'Roma-Lazio 2-0, 22 settembre 2013' },
+  { foto: '2014', anno: '2014', nome: "Dell'amor che non ha prezzo", partita: 'Lazio-Roma 0-0, 9 febbraio 2014' },
   { foto: '2015', anno: '2015', nome: 'Figli di Roma', partita: 'Roma-Lazio 2-2, 11 gennaio 2015' },
+  { foto: '2017', anno: '2017', nome: "L'Urbe siamo noi", partita: 'Roma-Lazio 2-1, 18 novembre 2017' },
   { foto: '2020', anno: '2020', nome: 'Questo stemma', partita: 'Roma-Lazio 1-1, 26 gennaio 2020' },
+  { foto: '2024', anno: '2024', nome: 'La scelta di un popolo', partita: 'Lazio-Roma 1-0, 10 gennaio 2024' },
   { foto: '2025-gen', anno: 'Gen 25', nome: 'Anti Lazio', partita: 'Roma-Lazio 2-0, 5 gennaio 2025' },
   { foto: '2025-apr', anno: 'Apr 25', nome: 'Una città, una maglia', partita: 'Lazio-Roma 1-1, 13 aprile 2025' },
   { foto: '2025-mag', anno: 'Mag 25', nome: 'Claudio Ranieri', partita: 'Roma-Milan 3-1, 18 maggio 2025' },
   { foto: '2025-set', anno: 'Set 25', nome: 'Lupus dentibus petit', partita: 'Lazio-Roma 0-1, 21 settembre 2025' },
-  { foto: '2026', anno: '2026', nome: 'SPQR', partita: 'Roma-Lazio 2-0, 17 maggio 2026' },
+  { foto: '2026-gen', anno: 'Gen 26', nome: 'Imperitura memoria', partita: 'Roma-Milan 1-1, 25 gennaio 2026' },
+  { foto: '2026', anno: 'Mag 26', nome: 'SPQR', partita: 'Roma-Lazio 2-0, 17 maggio 2026' },
 ]
 const PRIMA = 0 // si comincia dal 1994
 

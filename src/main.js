@@ -22,7 +22,7 @@ const tappe = [
 ].map(([id, nodi, vista]) => ({ el: $(id), quadro: $(id + ' .quadro'), nodi, vista }))
 
 let vh = 1, punti = [], T = 1, s = scrollY, stadio, attivo3d = false
-let inCampo = 0, versoCampo = false
+let inCampo = 0, versoCampo = false, libero = false
 const giro = { x: 0, y: 0, vx: 0 }
 
 function misura() {
@@ -38,7 +38,7 @@ function daScroll(y) {
 // ---------- camera ----------
 const pos = new THREE.Vector3(), mira = new THREE.Vector3(), tmp = new THREE.Vector3()
 const OCCHI = 1.72, RAD = Math.PI / 180, r61 = P.raggio(61) + 0.36
-const G2 = P.NOI.scalaSopra, RB = 81.8
+const G2 = P.NOI.scalaSopra, RB = 81.5
 const morbido = x => x * x * (3 - 2 * x)
 
 const N = P.TUNNEL
@@ -162,7 +162,7 @@ function quadro(ora) {
       if (mediaPrima && media > mediaPrima * 0.9) { basta = true; resa += 0.14; stadio.qualita(resa) } // non e' servito: meglio nitido
       else if (resa > 0.55) { mediaPrima = media; resa -= 0.14; stadio.qualita(resa) } else basta = true
     } } conta = lenti = somma = 0 }
-  const libero = T > 4.97 && T < 5.03
+  libero = T > 4.97 && T < 5.03
   if (!trascina) { giro.x += giro.vx * dt; giro.vx *= Math.exp(-dt * 3) }
   // da fermi si guarda dove si vuole, appena si riprende a scorrere lo sguardo torna sulla strada
   if (!libero && !trascina && (corsa || Math.abs(scrollY - s) > 1.5)) { const k = Math.exp(-passato * 6); giro.x = Math.atan2(Math.sin(giro.x), Math.cos(giro.x)) * k; giro.y *= k; giro.vx = 0 }
@@ -187,7 +187,7 @@ function quadro(ora) {
     t.quadro.style.opacity = o; t.quadro.classList.toggle('attivo', o > 0.6)
     t.quadro.style.visibility = ''
   }
-  guarda.classList.toggle('visibile', libero)
+  guarda.classList.toggle('visibile', libero); document.body.classList.toggle('gira', libero)
   const scritta = inCampo > 0.85 ? 'Sei a centrocampo. Trascina per guardarti intorno.' : inCampo > 0.15 ? (versoCampo ? 'Si va a centrocampo...' : 'Si torna al 61...') : 'Sei al 61. Trascina per guardarti intorno.'
   if (dove.textContent !== scritta) dove.textContent = scritta
   stadio.disegna(tempo, T < 2.1 ? 0.25 : T < 3.4 ? 0.55 : 1, T > 5.2 ? 1 : 0.4, smoothstep(T, 5.25, 5.95))
@@ -217,9 +217,10 @@ function cambiaPosto(si) {
 campo.addEventListener('click', () => cambiaPosto(!versoCampo))
 
 // ---------- sguardo libero ----------
+// col mouse ovunque. Col dito solo al 61, dopo essersi girati verso il campo, e a centrocampo: durante la salita il dito serve a scorrere
 let trascina = null
 addEventListener('pointerdown', e => {
-  if (!attivo3d || e.target.closest('a,button,dialog') || e.button) return
+  if (!attivo3d || e.target.closest('a,button,dialog') || e.button || (e.pointerType !== 'mouse' && !libero)) return
   trascina = { x: e.clientX, y: e.clientY, t: performance.now() }; giro.vx = 0
   if (e.pointerType === 'mouse') { e.preventDefault(); document.body.classList.add('trascina') }
 })

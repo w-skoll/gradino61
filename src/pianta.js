@@ -6,14 +6,15 @@ export const FILE_SOTTO = [1, 38]
 export const FILE_SOPRA = [41, 75]   // 39 e 40 non esistono: c'e' il ballatoio
 export const PASSO_SOTTO = 0.71, ALZATA_SOTTO = 0.33
 export const PASSO_SOPRA = 0.68, ALZATA_SOPRA = 0.4
-const R1 = 54.4, Y1 = 2, R41 = 83, Y41 = 16.2
-export const BALLATOIO = { r0: 81.2, r1: 83, y: 14.5 }
+const R1 = 54.4, Y1 = 2, R41 = 83, Y41 = 15.3
+// dal ballatoio alla fila 41 si sale con la stessa pendenza delle file: due alzate, il primo scalino comincia a "scala"
+export const BALLATOIO = { r0: 81.2, r1: 83, y: 14.5, scala: 83 - ((15.3 - 14.5) / ALZATA_SOPRA) * PASSO_SOPRA }
 
 export const SCALE_SOTTO = [0, 7, 21.1, 28.5, 35.3, 50]
 export const SCALE_SOPRA = [3.6, 10.75, 17.8, 25, 28.5, 32.1, 39.2, 46.2, 53]
 export const VOMITORI = [[4.1, 10.1], [18.4, 24.4], [32.7, 38.6], [46.8, 52.4]]
-// ogni blocco d'uscita ha due porte sul ballatoio, sotto una soletta all'altezza della fila 43
-export const PORTE = [0.4, 2.3], SOLETTA = 17.02
+// ogni blocco d'uscita ha due porte sul ballatoio, sotto una soletta all'altezza della fila 45
+export const PORTE = [0.4, 2.3], SOLETTA = 16.9
 export const CANCELLO = [6.05, 7.95] // varco nella vetrata a bordo campo, davanti alla nostra scala
 // scalinata interna, dal ballatoio in giu': tre rampe divise da tubolari, un pianerottolo (da 94.8 a piano), una seconda scalinata che esce all'aperto (da bocca) e arriva all'asfalto (fondo)
 export const TUNNEL = { g0: 4.6, g1: 9.6, g: 7.1, corsie: [6.27, 7.93], cima: 85.2, gradini: 32, alzata: 0.17, pedata: 0.3, piano: 99.3, gradini2: 30, bocca: 103.2, fondo: 108.3 }
@@ -30,7 +31,7 @@ export const punto = (gradi, r, y) => [-r * Math.sin(gradi * G), y, CENTRO + r *
 
 // altezza del piano di calpestio lungo una scala
 export function pavimento(r) {
-  const nodi = [[50.4, 0], [53.6, Y1], [R1, Y1], [raggio(38), quota(38)], [BALLATOIO.r0, BALLATOIO.y], [82.3, BALLATOIO.y], [R41, Y41], [raggio(75), quota(75)]]
+  const nodi = [[50.4, 0], [53.6, Y1], [R1, Y1], [raggio(38), quota(38)], [BALLATOIO.r0, BALLATOIO.y], [BALLATOIO.scala, BALLATOIO.y], [R41, Y41], [raggio(75), quota(75)]]
   if (r <= nodi[0][0]) return nodi[0][1]
   for (let i = 1; i < nodi.length; i++) {
     const [a, ya] = nodi[i - 1], [b, yb] = nodi[i]
@@ -49,7 +50,7 @@ export function filaDa(r) {
 export function copribile(gradi, fila) {
   const a = Math.abs(gradi)
   if (fila > 50 && a < tabellone(fila)) return false
-  return !(fila > 40 && fila < 43 && VOMITORI.some(([x, y]) => a > x - 0.1 && a < y + 0.1))
+  return !(fila > 40 && fila < 45 && VOMITORI.some(([x, y]) => a > x - 0.1 && a < y + 0.1))
 }
 
 export function libero(gradi, fila) {
@@ -62,7 +63,7 @@ export function libero(gradi, fila) {
   if (fila > 40) {
     if (a * m < 1.25 && fila <= 50) return false
     if (fila > 50 && a < tabellone(fila)) return false
-    if (fila < 43) for (const [x, y] of VOMITORI) if (a > x - 0.1 && a < y + 0.1) return false
+    if (fila < 45) for (const [x, y] of VOMITORI) if (a > x - 0.1 && a < y + 0.1) return false
   }
   return true
 }
