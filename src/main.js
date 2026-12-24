@@ -157,7 +157,7 @@ function quadro(ora) {
   document.body.classList.toggle('gira', libero)
   if (!trascina) { giro.x += giro.vx * dt; giro.vx *= Math.exp(-dt * 3) }
   if (!libero) { const k = Math.exp(-dt * 6); giro.x = Math.atan2(Math.sin(giro.x), Math.cos(giro.x)) * k; giro.y *= k; giro.vx = 0 }
-  if (!libero) versoCampo = false
+  if (!libero && versoCampo) cambiaPosto(false) // chi scorre via da centrocampo torna al 61
   const meta = versoCampo ? 1 : 0
   if (inCampo !== meta) { inCampo = clamp(inCampo + Math.sign(meta - inCampo) * passato / (libero ? 2.6 : 0.5), 0, 1); giro.x = Math.atan2(Math.sin(giro.x), Math.cos(giro.x)) * Math.exp(-dt * 4); giro.y *= Math.exp(-dt * 4); giro.vx = 0 }
   const fila = camera(T), daCampo = morbido(inCampo)
@@ -177,9 +177,9 @@ function quadro(ora) {
     t.quadro.style.opacity = o; t.quadro.classList.toggle('attivo', o > 0.6)
     t.quadro.style.visibility = ''
   }
-  const sguardo = libero
-  guarda.classList.toggle('visibile', sguardo)
-  if (!sguardo && versoCampo) cambiaPosto(false)
+  guarda.classList.toggle('visibile', libero)
+  const scritta = inCampo > 0.85 ? 'Sei a centrocampo. Trascina per guardarti intorno.' : inCampo > 0.15 ? (versoCampo ? 'Si va a centrocampo...' : 'Si torna al 61...') : 'Sei al 61. Trascina per guardarti intorno.'
+  if (dove.textContent !== scritta) dove.textContent = scritta
   stadio.disegna(tempo, T < 2.1 ? 0.25 : T < 3.4 ? 0.55 : 1, T > 5.2 ? 1 : 0.4, smoothstep(T, 5.25, 5.95))
   invito(ora)
   segui(innerWidth, stadio.renderer.domElement.clientHeight)
@@ -202,8 +202,7 @@ function invito(ora) {
 const campo = $('#campo'), dove = $('#dove')
 function cambiaPosto(si) {
   versoCampo = si; guarda.classList.toggle('campo', si)
-  campo.textContent = si ? 'Torna al 61' : 'Guarda le coreografie'
-  dove.textContent = si ? 'Sei a centrocampo. Trascina per guardarti intorno.' : 'Sei al 61. Trascina per guardarti intorno.'
+  campo.textContent = si ? 'Torna al 61' : 'Coreografie da centrocampo'
 }
 campo.addEventListener('click', () => cambiaPosto(!versoCampo))
 
