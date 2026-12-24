@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import * as P from './pianta.js'
+import { creaStacca } from './stacca.js'
 import { SCALA, vestito, occhi, occhiali } from './persone.js'
 
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z)
@@ -14,7 +15,7 @@ export const LUNGO = profilo.getLength()
 export function scocca(s, w, fuori = 0) { // s lungo il profilo (0 in cima allo schienale), w da -1 a 1 in larghezza
   const p = profilo.getPointAt(clamp(s, 0, 1)), t = profilo.getTangentAt(clamp(s, 0, 1)), n = v3(0, t.z, -t.y)
   if (n.z < 0 && n.y < 0) n.negate()
-  const bordo = Math.min(s, 1 - s) / 0.11, stretto = bordo < 1 ? 1 - 0.3 * (1 - Math.sqrt(1 - (1 - bordo) ** 2)) : 1
+  const bordo = Math.max(0, Math.min(s, 1 - s)) / 0.11, stretto = bordo < 1 ? 1 - 0.3 * (1 - Math.sqrt(1 - (1 - bordo) ** 2)) : 1
   return v3(w * 0.225 * stretto, p.y, p.z).addScaledVector(n, 0.045 * w ** 4 + 0.012 * w * w + fuori)
 }
 function foglio(nu, nv, f, uv) { // superficie da una funzione (u, v) -> punto
@@ -137,9 +138,10 @@ export function creaNostri({ cartella, carica, sporca, tempo, modelli }) {
   const sedia = new THREE.Group(); sedia.position.set(...P.punto(posto.g, posto.r, posto.y)); sedia.rotation.y = Math.PI - posto.g / 57.296
   const plastica = new THREE.MeshPhongMaterial({ color: '#2f6fb8', specular: '#34465c', shininess: 24, side: THREE.DoubleSide })
   { const m = new THREE.Mesh(seggiolino(18, 30), plastica); m.castShadow = m.receiveShadow = true; sedia.add(m) }
-  const incolla = (s, w, l, h, ang, map, azione, i) => {
-    const g = foglio(8, 8, (a, b) => { const x = (a - 0.5) * l, y = (b - 0.5) * h, dx = x * Math.cos(ang) - y * Math.sin(ang), dy = x * Math.sin(ang) + y * Math.cos(ang); return scocca(s - dy / LUNGO, w + dx / 0.225, 0.0022 + i * 0.0003) })
-    const m = new THREE.Mesh(g, new THREE.MeshPhongMaterial({ map, transparent: true, alphaTest: 0.05, specular: '#666', shininess: 60, side: THREE.DoubleSide, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.2 })); m.renderOrder = i; m.userData.azione = azione; sedia.add(m)
+  const adesivi = creaStacca({ gruppo, sedia, cartella, sporca })
+  const incolla = (s, w, l, h, ang, foto, id, i) => {
+    const c = Math.cos(ang), n = Math.sin(ang), sotto = 0.0022 + i * 0.0003
+    adesivi.aggiungi({ id, foto, l, h, map: carica(`mini/${foto}.webp`), ordine: i, azione: (id.startsWith('logo-') ? 'logo:' : 'adesivo:') + id, tondo: /^(disgrace|adesivo-(asr|tondo))/.test(foto), posa: (x, y, su) => scocca(s - (x * n + y * c) / LUNGO, w + (x * c - y * n) / 0.225, sotto + su) })
   }
   // [id, altezza, lato, inclinazione, larghezza, altezza foglio, immagine se diversa]: pochi adesivi, tanti loghi in stili diversi
   const pose = [
@@ -149,7 +151,7 @@ export function creaNostri({ cartella, carica, sporca, tempo, modelli }) {
     ['logo-orizzontale', 0.61, -0.56, 0.1, 0.15, 0.0696, 'adesivo-orizzontale'], ['logo-tondo', 0.625, 0.04, 0.08, 0.128, 0.128, 'adesivo-tondo'], ['disgrace-mou-taylor', 0.62, 0.62, 0.14],
     ['logo-asr-bordeaux', 0.8, -0.42, -0.12, 0.135, 0.0955], ['logo-curva-sud-giallo', 0.81, 0.36, 0.08, 0.16, 0.0655],
   ]
-  pose.forEach(([id, s, w, a, l = 0.122, h = 0.122, img = id], i) => incolla(s, w, l, h, a, carica(`mini/${img}.webp`), (id.startsWith('logo-') ? 'logo:' : 'adesivo:') + id, i + 1))
+  pose.forEach(([id, s, w, a, l = 0.122, h = 0.122, img = id], i) => incolla(s, w, l, h, a, img, id, i + 1))
   gruppo.add(sedia)
 
   const RAD = Math.PI / 180
@@ -157,7 +159,7 @@ export function creaNostri({ cartella, carica, sporca, tempo, modelli }) {
   const vicino = (aspetto, fov) => { const t = Math.tan((fov * RAD) / 2), d = Math.max(0.78, 0.262 / (t * aspetto)); return { occhio: scoccaCentro.clone().addScaledVector(avanti, d * 0.75).add(v3(0, d * 0.66, 0)), mira: scoccaCentro } }
 
   return {
-    gruppo, omino, vicino, occupato, posto, sedia, elenco, persone,
+    gruppo, adesivi, omino, vicino, occupato, posto, sedia, elenco, persone,
     muovi(t) { for (const o of persone) { const u = o.userData; o.position.y = u.y + Math.abs(Math.sin(t * 3 + u.f)) * 0.045 * u.k; o.rotation.z = Math.sin(t * 1.5 + u.f) * 0.03 * u.k } },
   }
 }

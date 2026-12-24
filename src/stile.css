@@ -172,6 +172,22 @@ h2 { font: 400 clamp(1.7rem, 4.2vw, 3.5rem)/1.04 var(--titoli); letter-spacing: 
 .coreografie button:hover { color: var(--giallo); }
 .coreografie button[aria-pressed=true] { --larga: 100%; color: var(--giallo); }
 
+/* ---------- Adesivo staccato dal seggiolino ---------- */
+#scheda.staccato { width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 1rem; background: none; overflow: hidden; }
+#scheda.staccato::backdrop { background: none; }
+#scheda.staccato[open] { display: grid; place-content: center; }
+.staccato .posto { width: min(80vw, 56dvh * var(--forma), 40rem); aspect-ratio: var(--forma); margin: 0 auto 1.6rem; }
+#scheda.staccato h2 { padding: 0; font-size: clamp(1.3rem, 3vw, 1.9rem); text-align: center; }
+.staccato :is(h2, .scarica) { animation: compare .35s .45s both; }
+.staccato .scarica { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .6rem 1.8rem; margin-top: .9rem; }
+.staccato .chiudi { position: fixed; float: none; top: 1rem; right: clamp(1rem, 3vw, 2.25rem); width: 3rem; height: 3rem; padding: 0; background: none; font-size: 0; }
+.staccato .chiudi::before { content: '\2715'; font: 400 1.8rem/3rem var(--testo); }
+.staccato .chiudi:hover { color: var(--giallo); }
+body:has(#scheda.staccato[open]) :is(.agganci, .scorri, .testata) { opacity: 0; }
+.agganci, .testata { transition: opacity .3s; }
+@keyframes compare { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .staccato :is(h2, .scarica) { animation: none; } }
+
 /* ---------- Finestra: adesivi, loghi, materiale ---------- */
 #scheda { margin: auto; width: min(62rem, calc(100vw - 2rem)); max-height: calc(100dvh - 3rem); padding: clamp(1.1rem, 3vw, 2.25rem); border: 0; background: var(--bordeaux); color: var(--panna); overflow: auto; overscroll-behavior: contain; }
 #scheda::backdrop { background: rgb(20 3 7 / .72); }

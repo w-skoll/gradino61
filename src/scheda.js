@@ -11,7 +11,10 @@ const mini = (a, alt = '') => el('img', { src: `${base}img/mini/${a.id}.webp`, w
 
 export function creaScheda(d) {
   const corpo = d.querySelector('#scheda-corpo')
+  let dopo = null
+  const libera = () => { d.classList.remove('staccato'); const f = dopo; dopo = null; f?.() }
   const mostra = (titolo, ...figli) => {
+    libera()
     const h = el('h2', { id: 'scheda-titolo', tabindex: '-1' }, titolo); corpo.replaceChildren(h, ...figli); d.scrollTop = 0
     if (!d.open) d.showModal(); h.focus({ preventScroll: true })
   }
@@ -22,6 +25,12 @@ export function creaScheda(d) {
       el('div', { class: 'scarica' }, ...a.file.map(([f, u]) => el('a', { class: 'bottone', href: base + u, download: '' }, `Scarica ${f}`)),
         el('p', {}, a.file.length > 1 ? 'PNG per il telefono e i social, PDF per la stampa.' : 'PNG, da stampare o da mandare.'),
         el('button', { type: 'button', class: 'indietro', onclick: () => apri(tipo) }, tipo === 'adesivi' ? 'Tutti gli adesivi' : 'Tutti i loghi'))))
+  // l'adesivo vero e' nello stadio, qui resta un riquadro vuoto che gli dice dove mettersi. Restituisce il riquadro
+  function staccato({ id, l, h }, chiuso) {
+    const a = [...ADESIVI, ...LOGHI].find(x => x.id === id), logo = LOGHI.includes(a), posto = el('div', { class: 'posto', role: 'img', 'aria-label': a.titolo, style: `--forma:${l / h}` })
+    mostra(a.titolo, el('div', { class: 'scarica' }, ...a.file.map(([f, u]) => el('a', { class: 'bottone', href: base + u, download: '' }, `Scarica ${f}`)), el('button', { type: 'button', class: 'indietro', onclick: () => apri(logo ? 'loghi' : 'adesivi') }, logo ? 'Tutti i loghi' : 'Tutti gli adesivi')))
+    corpo.prepend(posto); d.classList.add('staccato'); dopo = chiuso; return posto
+  }
   function apri(cosa) {
     const [k, id] = cosa.split(':'), a = id && [...ADESIVI, ...LOGHI].find(x => x.id === id)
     if (a) return uno(a, k === 'logo' ? 'loghi' : 'adesivi')
@@ -35,5 +44,7 @@ export function creaScheda(d) {
       el('div', { class: 'scarica' }, el('p', { class: 'prezzo' }, p.prezzo), el('p', {}, p.testo), el('a', { class: 'bottone', href: IG, target: '_blank', rel: 'noopener' }, 'Ordina su Instagram'))))
   }
   d.addEventListener('click', e => { if (e.target === d || e.target.closest('.chiudi')) d.close() })
-  return { apri }
+  d.addEventListener('close', libera)
+  for (const n of ['wheel', 'touchmove']) d.addEventListener(n, e => d.classList.contains('staccato') && e.preventDefault(), { passive: false }) // la pagina sotto resta ferma
+  return { apri, staccato }
 }

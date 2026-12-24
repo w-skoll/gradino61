@@ -127,17 +127,21 @@ function segui(W, H) {
     b.style.translate = `${x}px ${y}px`
   }
 }
-const sotto = e => stadio.tocca((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / $('#stadio').clientHeight) * 2)
+const sotto = e => stadio.trova((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / $('#stadio').clientHeight) * 2)
 let premuto = null
 addEventListener('pointerdown', e => { premuto = e.target.closest('a,button,dialog') ? null : [e.clientX, e.clientY] })
 addEventListener('click', e => {
   if (!attivo3d || !premuto || e.target.closest('a,button,dialog') || Math.hypot(e.clientX - premuto[0], e.clientY - premuto[1]) > 8) return
-  const c = sotto(e); if (c) { ferma(); scheda.apri(c) }
+  const c = sotto(e); if (!c) return
+  ferma(); if (!c.adesivo) return scheda.apri(c.azione)
+  // un adesivo del seggiolino: si stacca, viene in primo piano, e chiudendo si riattacca
+  const A = stadio.nostri.adesivi; A.stacca(c.adesivo, scheda.staccato(c.adesivo, () => A.riattacca()))
 })
 let ultimo = 0
 addEventListener('pointermove', e => {
   if (!attivo3d || e.pointerType !== 'mouse' || e.timeStamp - ultimo < 90) return; ultimo = e.timeStamp
-  document.body.classList.toggle('tocca', !e.buttons && !e.target.closest('a,button,dialog') && !!sotto(e))
+  const c = !e.buttons && !e.target.closest('a,button,dialog') && sotto(e)
+  document.body.classList.toggle('tocca', !!c); stadio.nostri.adesivi.passa(c && c.adesivo)
 })
 
 // ---------- coreografie: partono da sole, oppure si scelgono ----------
@@ -175,6 +179,7 @@ function quadro(ora) {
   stadio.coreo.aggiorna(dt, inCampo > 0.6)
   barra.classList.toggle('visibile', inCampo > 0.85)
   stadio.camera.position.copy(pos); stadio.camera.lookAt(mira)
+  stadio.nostri.adesivi.muovi(passato, stadio.camera, innerWidth, stadio.renderer.domElement.clientHeight, tempo)
   const siGioca = T > 1.75; stadio.partita.gruppo.visible = siGioca
   if (siGioca) { stadio.partita.aggiorna(dt, versoCampo || inCampo > 0.5 ? evita : null); stadio.partita.disegna(pos) }
   if (numero.textContent !== String(fila)) numero.textContent = fila

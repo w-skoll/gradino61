@@ -780,7 +780,8 @@ export function creaOlimpico(canvas, { leggero }) {
     taglia(w, h) { renderer.setSize(w, h, false); telefoni.material.uniforms.uH.value = renderer.domElement.height; camera.aspect = w / h; fovBase = camera.fov = w / h < 0.8 ? 72 : 60; camera.updateProjectionMatrix(); },
     zoom(k) { const f = fovBase * k; if (Math.abs(f - camera.fov) > 0.01) { camera.fov = f; camera.updateProjectionMatrix() } },
     // cosa c'e' sotto il dito o il puntatore (coordinate da -1 a 1)
-    tocca(x, y, lontano = 9) { raggio.setFromCamera(mirino.set(x, y), camera); raggio.far = lontano; return raggio.intersectObjects(toccabili, false)[0]?.object.userData.azione },
+    tocca(x, y, lontano = 9) { return api.trova(x, y, lontano)?.azione },
+    trova(x, y, lontano = 9) { raggio.setFromCamera(mirino.set(x, y), camera); raggio.far = lontano; return raggio.intersectObjects(toccabili, false)[0]?.object.userData },
     // k = risoluzione; economia = ombre a quadri alterni e meno gente scolpita
     economia() { SOGLIE.forEach((d, i) => { SOGLIE[i] = d * 0.4 }); ultimaVista.identity(); renderer.shadowMap.autoUpdate = false; bagliore.attivo = false },
     qualita(k) { renderer.setPixelRatio(Math.min(devicePixelRatio, leggero ? 1.5 : 1.75) * k) },
@@ -801,7 +802,7 @@ export function creaOlimpico(canvas, { leggero }) {
         s.material.opacity = Math.sin(Math.PI * Math.pow(k, 0.6)) * 0.95 * fumo * (1 - coreo.k) * forza * THREE.MathUtils.smoothstep(d, 3, 11)
       }
       if (renderer.shadowMap.autoUpdate) ombre(); else if (++giriOmbra % 2) { ombre(); renderer.shadowMap.needsUpdate = true }
-      dettaglio(); renderer.render(scene, camera); if (bagliore.attivo) bagliore.passa(t)
+      dettaglio(); renderer.render(scene, camera); if (bagliore.attivo) bagliore.passa(t, 1 - nostri.adesivi.buio)
     },
   }
   return api
