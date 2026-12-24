@@ -3,6 +3,8 @@ import { creaOlimpico } from './olimpico.js'
 import * as P from './pianta.js'
 import { COREOGRAFIE } from './coreografie.js'
 import { creaScheda } from './scheda.js'
+import { creaSuono } from './suono.js'
+import { prossima } from './partita.js'
 
 const $ = s => document.querySelector(s)
 const radice = document.documentElement
@@ -155,6 +157,24 @@ const barra = $('#coreografie'), anni = COREOGRAFIE.map((c, i) => {
 })
 function accendi(i) { anni.forEach((b, j) => b.setAttribute('aria-pressed', String(i === j))); $('#coreo-nome').textContent = COREOGRAFIE[i].nome; $('#coreo-partita').textContent = COREOGRAFIE[i].partita }
 
+// ---------- cori: spenti all'inizio, si scaricano al primo tocco ----------
+const suono = creaSuono(import.meta.env.BASE_URL + 'audio/'), tastoCori = $('#cori')
+tastoCori.addEventListener('click', async () => {
+  const si = !suono.acceso, segna = () => { tastoCori.setAttribute('aria-pressed', String(suono.acceso)); tastoCori.title = suono.acceso ? 'Spegni i cori' : 'Accendi i cori' }
+  tastoCori.classList.toggle('carica', si); const fatto = suono.accendi(si); segna()
+  try { await fatto } catch (e) { console.warn('audio non disponibile', e) }
+  tastoCori.classList.remove('carica'); segna()
+})
+document.addEventListener('visibilitychange', () => suono.pausa(document.hidden))
+
+// ---------- sciarpata: si alzano quando ci si gira verso il campo, si abbassano per le coreografie ----------
+let alzate = 0, inAlto = false
+function sciarpata(dt) {
+  const si = T > 4.42 && inCampo < 0.6
+  if (si !== inAlto) { inAlto = si; if (si && inCampo < 0.1) suono.boato(0.6) }
+  alzate = clamp(alzate + (si ? dt / 2.4 : -dt / 1.4), 0, 1); stadio.alza.value = alzate
+}
+
 // ---------- ciclo ----------
 const numero = $('#numero'), contatore = $('#contatore'), guarda = $('#guarda'), scorri = $('#scorri')
 let prima = 0, tempo = 0, conta = 0, somma = 0, altezza = 1, larghezza = 1, filaPrima = 0
@@ -211,6 +231,7 @@ function quadro(ora) {
   guarda.classList.toggle('visibile', libero); document.body.classList.toggle('gira', libero)
   const scritta = inCampo > 0.85 ? 'Sei a centrocampo. Trascina per guardarti intorno.' : inCampo > 0.15 ? (versoCampo ? 'Si va a centrocampo...' : 'Si torna al 61...') : 'Sei al 61. Trascina per guardarti intorno.'
   if (dove.textContent !== scritta) dove.textContent = scritta
+  sciarpata(dt); suono.segui(T, morbido(inCampo), alzate, tempo)
   stadio.disegna(tempo, T < 2.1 ? 0.25 : T < 3.4 ? 0.55 : 1, T > 5.2 ? 1 : 0.4, smoothstep(T, 5.25, 5.95))
   invito(ora)
   segui(larghezza, altezza)
@@ -319,7 +340,9 @@ adatta()
 if (attivo3d && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView()
 if (stadio && attivo3d) { s = scrollY; T = daScroll(s); camera(T); stadio.camera.position.copy(pos); stadio.camera.lookAt(mira) } // si prepara per primo quello che si ha davanti
 stadio?.prepara().then(() => { const mostra = () => { $('#stadio').classList.add('pronto'); requestAnimationFrame(stadio.mostrato) }; if (attivo3d) requestAnimationFrame(() => requestAnimationFrame(mostra)); else { fotografa(); mostra() } })
+// il calendario si chiede con calma, a stadio gia' visibile
+if (stadio) setTimeout(() => prossima().then(p => p && stadio.gara(p)), 2500)
 let lw = innerWidth, lh = innerHeight
 addEventListener('resize', () => { if (innerWidth !== lw || Math.abs(innerHeight - lh) > 130) { lw = innerWidth; lh = innerHeight; adatta() } })
 fermo.addEventListener('change', adatta)
-if (import.meta.env.DEV) window.g61 = { stadio, giro, resa, fissa: () => { regola = () => {} }, get T() { return T }, vai(t, c = 0) { const k = inCampo; inCampo = c; camera(t); inCampo = k; stadio.camera.position.copy(pos); stadio.camera.lookAt(mira) } }
+if (import.meta.env.DEV) window.g61 = { stadio, giro, suono, resa, fissa: () => { regola = () => {} }, get T() { return T }, vai(t, c = 0) { const k = inCampo; inCampo = c; camera(t); inCampo = k; stadio.camera.position.copy(pos); stadio.camera.lookAt(mira) } }

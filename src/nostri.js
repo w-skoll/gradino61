@@ -18,7 +18,7 @@ export function scocca(s, w, fuori = 0) { // s lungo il profilo (0 in cima allo 
   const bordo = Math.max(0, Math.min(s, 1 - s)) / 0.11, stretto = bordo < 1 ? 1 - 0.3 * (1 - Math.sqrt(1 - (1 - bordo) ** 2)) : 1
   return v3(w * 0.225 * stretto, p.y, p.z).addScaledVector(n, 0.045 * w ** 4 + 0.012 * w * w + fuori)
 }
-function foglio(nu, nv, f, uv) { // superficie da una funzione (u, v) -> punto
+export function foglio(nu, nv, f, uv) { // superficie da una funzione (u, v) -> punto
   const g = new THREE.PlaneGeometry(1, 1, nu, nv), p = g.attributes.position, q = g.attributes.uv
   for (let i = 0; i < p.count; i++) { const a = q.getX(i), b = q.getY(i), k = f(a, b); p.setXYZ(i, k.x, k.y, k.z); if (uv) q.setXY(i, ...uv(a, b)) }
   g.computeVertexNormals(); return g
@@ -169,7 +169,7 @@ export function creaNostri({ cartella, carica, sporca, tempo, modelli, prepara, 
       }
     },
     ombre(si) { for (const f of figure) if (f.ombra) f.ombra.visible = si },
-    gruppo, adesivi, omino, vicino, occupato, posto, sedia, elenco, persone,
+    gruppo, adesivi, omino, lane: [stoffaA, stoffaB], vicino, occupato, posto, sedia, elenco, persone,
     muovi(t) { for (const o of persone) { const u = o.userData; o.position.y = u.y + Math.abs(Math.sin(t * 3 + u.f)) * 0.045 * u.k; o.rotation.z = Math.sin(t * 1.5 + u.f) * 0.03 * u.k } },
   }
 }

@@ -2,7 +2,8 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import * as P from './pianta.js'
 import { GRUPPI } from './gruppi.js'
-import { creaNostri, seggiolino } from './nostri.js'
+import { creaNostri, seggiolino, foglio } from './nostri.js'
+import { manca } from './partita.js'
 import { creaCoreografie } from './coreografie.js'
 import { creaGiocatori } from './giocatori.js'
 import { creaBagliore } from './bagliore.js'
@@ -536,12 +537,22 @@ export async function creaOlimpico(canvas, { leggero }) {
 
   await respiro()
   // ---------- tabelloni ----------
-  const schermo = tela(1024, 320, (x, w, h) => {
-    x.fillStyle = '#0d0508'; x.fillRect(0, 0, w, h); x.textAlign = 'center'; x.textBaseline = 'middle'
+  // due schermate che si alternano: il motto e la prossima partita, se il calendario risponde
+  let gara = null
+  const righeLed = (x, w, h) => { x.fillStyle = 'rgba(0,0,0,.28)'; for (let y = 0; y < h; y += 4) x.fillRect(0, y, w, 1) }
+  const schermate = [(x, w) => {
     x.fillStyle = '#fff6e6'; x.font = '74px Satisfy'; x.fillText('Se tu ci sarai...', w / 2, 78)
     x.fillStyle = '#fab906'; x.font = '150px "Russo One"'; x.fillText('IO CI SARÒ!', w / 2, 208)
-    x.fillStyle = 'rgba(0,0,0,.28)'; for (let y = 0; y < h; y += 4) x.fillRect(0, y, w, 1)
-  })
+  }, (x, w) => {
+    x.fillStyle = '#fff6e6'; x.font = '700 44px "Exo 2"'; x.fillText(`Prossima partita${gara.coppa ? ', ' + gara.coppa : ''}`, w / 2, 48, w - 60)
+    x.fillStyle = '#fab906'; x.font = '112px "Russo One"'; x.fillText(`${gara.casa} - ${gara.fuori}`, w / 2, 140, w - 60)
+    x.fillStyle = '#fff6e6'; x.font = '700 50px "Exo 2"'; x.fillText(gara.ora ? `${gara.data}, ore ${gara.ora}` : gara.data, w / 2, 224, w - 60)
+    x.fillStyle = '#fab906'; x.font = '700 46px "Exo 2"'; x.fillText(manca(gara), w / 2, 282, w - 60)
+  }]
+  let pagina = 0
+  const dipingi = (x, w, h) => { x.fillStyle = '#0d0508'; x.fillRect(0, 0, w, h); x.textAlign = 'center'; x.textBaseline = 'middle'; schermate[pagina](x, w); righeLed(x, w, h) }
+  const schermo = tela(1024, 320, dipingi)
+  const volta = p => { if (p === pagina) return; pagina = p; dipingi(schermo.image.getContext('2d'), 1024, 320); schermo.needsUpdate = true }
   for (const s of [1, -1]) {
     const g = new THREE.Group()
     const retro = new THREE.Mesh(new THREE.BoxGeometry(24.6, 8, 0.8), new THREE.MeshLambertMaterial({ color: '#77727a' })); retro.position.z = 0.45 * s
@@ -614,16 +625,43 @@ export async function creaOlimpico(canvas, { leggero }) {
   // ognuno cambia dettaglio con la distanza (v scolpito, m medio, l leggero, z sagoma) e chi e' fuori inquadratura non si disegna
   const LIVELLI = ['v', 'm', 'l', 'z'], ABITI = ['#15161c', '#101014', '#1b1d26', '#24262e', '#2c2f3a', '#1d2536', '#3a3d45', '#5f1524', '#6d1a2a', '#7b1a2a', '#4c4a48', '#8f8a82', '#b9790c']
   let schiera = null
+  // ---------- la sciarpata: quando si arriva al 61 il settore alza le sciarpe ----------
+  // chi ha le braccia giu' passa alla posa a braccia alzate e la sciarpa sale con le mani, ognuno con un attimo di ritardo diverso
+  const alza = { value: 0 }, sciarpe = []; let suPrima = 0
+  const tende = i => { const [g, f] = vicini[i]; return f > 42 && f < 75 && f !== 61 && posaDi(i) !== 2 && !(f > 57 && f < 62 && Math.abs(daScala(g, f)) < 3.6) && (i * 7919) % 100 < 46 }
+  const cuciSciarpe = elenco => {
+    const u = 1 / SCALA, f = (t, h) => new THREE.Vector3((t - 0.5) * 1.34 * u, (1.92 + (h - 0.5) * 0.215 - Math.sin(Math.PI * Math.min(1, Math.max(0, (t - 0.14) / 0.72))) * 0.035 - Math.max(0, Math.abs(t - 0.5) - 0.37) ** 1.5 * 1.1) * u, 0.145 * u)
+    const forma = mergeGeometries([foglio(12, 1, f), foglio(12, 1, (t, h) => f(1 - t, h))])
+    // le nostre solo intorno a noi, piu' in la' sciarpe giallorosse qualsiasi
+    const lana = f => tela(768, 100, (x, w, h) => { x.fillStyle = '#7b1a2a'; x.fillRect(40, 0, w - 80, h); f(x, w, h); x.strokeStyle = '#e79f12'; x.lineWidth = 3; for (let i = 0; i < 20; i++) for (const s of [0, 1]) { x.beginPath(); x.moveTo(s ? w - 41 : 41, i * 5 + 2); x.lineTo(s ? w - 3 - (i % 3) * 4 : 3 + (i % 3) * 4, i * 5 + 2); x.stroke() } })
+    const comuni = [lana((x, w, h) => { x.fillStyle = '#e8a313'; x.fillRect(40, 8, w - 80, 12); x.fillRect(40, h - 20, w - 80, 12); x.font = '62px "Russo One"'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('ROMA', w * 0.27, h / 2 + 3); x.fillText('ROMA', w * 0.73, h / 2 + 3) }), lana((x, w, h) => { x.fillStyle = '#e8a313'; for (let i = 0; i < 6; i++) x.fillRect(40 + (i * 2 + 1) * (w - 80) / 13, 0, (w - 80) / 13, h) })]
+    ;[...nostri.lane, ...comuni].forEach((map, k) => {
+      const lista = elenco.filter((q, i) => (q.noi ? 0 : 2) + (i % 2) === k), g = forma.clone(), m = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ map, alphaTest: 0.4, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.14 }), lista.length)
+      lista.forEach((q, i) => m.instanceMatrix.array.set(q.m, i * 16)); g.setAttribute('ritardo', new THREE.InstancedBufferAttribute(new Float32Array(lista.map(q => q.r)), 1))
+      m.material.onBeforeCompile = sh => {
+        Object.assign(sh.uniforms, { uT: tempo, uS: salto, uAlza: alza })
+        sh.vertexShader = 'attribute float ritardo; uniform float uT, uS, uAlza;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+          float su = smoothstep(0., .4, uAlza - ritardo*.6);
+          transformed.z += sin(uv.x*15. + uT*4. + ritardo*20.)*.012;
+          transformed.x *= .35 + .65*su; transformed.y -= (1. - su)*.24; transformed *= step(.02, su);
+          float fase = fract(sin(dot(instanceMatrix[3].xz, vec2(12.98, 78.23)))*43758.5);
+          transformed.y += abs(sin(uT*3.4 + fase*.9)) * .075 * uS * step(.25, fase); // stesso salto di src/persone.js
+          transformed.x += sin(uT*1.3 + fase*6.3) * .014;`)
+      }
+      m.frustumCulled = false; m.visible = false; scene.add(m); sciarpe.push(m)
+    })
+  }
   mFolla.then(forme => {
     const stoffa = vestiFolla(tempo, salto)
     { const g = mergeGeometries([lontano, testina]), n = lontano.attributes.position.count, p = g.attributes.position, z = new Float32Array(p.count); for (let i = 0; i < p.count; i++) z[i] = i >= n ? (p.getY(i) > 1.62 ? 4 : 1) : p.getY(i) < 0.75 ? 2 : 0
       g.setAttribute('zona', new THREE.BufferAttribute(z, 1)); g.scale(1 / SCALA, 1 / SCALA, 1 / SCALA); for (const n of NOMI) forme['z' + n] = g }
     const quanti = [0, 0, 0], chi = gente.map((e, i) => {
-      tmp.position.set(...e.p); tmp.rotation.set(0, e.a, 0); tmp.scale.set(e.s * e.l, e.s, e.s * e.l).multiplyScalar(SCALA); tmp.updateMatrix(); const k = posaDi(i); quanti[k]++
-      return { k, m: tmp.matrix.toArray(), c: new THREE.Color(scegli(ABITI)).toArray(), x: e.p[0], y: e.p[1] + 1, z: e.p[2] }
+      tmp.position.set(...e.p); tmp.rotation.set(0, e.a, 0); tmp.scale.set(e.s * e.l, e.s, e.s * e.l).multiplyScalar(SCALA); tmp.updateMatrix(); const k = posaDi(i), r = tende(i) ? ((i * 131) % 97) / 97 : -1; quanti[k]++; if (r >= 0 && k !== 1) quanti[1]++
+      return { k, r, noi: vicini[i][1] > 50 && metri[i] < 7, m: tmp.matrix.toArray(), c: new THREE.Color(scegli(ABITI)).toArray(), x: e.p[0], y: e.p[1] + 1, z: e.p[2] }
     })
     const reti = NOMI.map((n, k) => LIVELLI.map(l => { const m = new THREE.InstancedMesh(forme[l + n], stoffa, quanti[k]); m.setColorAt(0, col); m.count = 0; m.frustumCulled = false; m.receiveShadow = l === 'v' || l === 'm'; m.visible = false; scene.add(m); return m }))
     const buie = NOMI.map((n, k) => { const m = soloOmbra(forme['l' + n], quanti[k]); scene.add(m); return m })
+    cuciSciarpe(chi.filter(q => q.r >= 0))
     const penombra = vestiFolla(tempo, salto, 0.3)
     salgono.forEach((e, i) => { const m = new THREE.InstancedMesh(forme[(i < 6 ? 'v' : 'm') + NOMI[i % 3 === 1 && i < 11 ? 2 : 0]], penombra, 1); tmp.position.set(...e.p); tmp.rotation.set(0, e.a, 0); tmp.scale.setScalar(e.s * SCALA); tmp.updateMatrix(); m.setMatrixAt(0, tmp.matrix); m.setColorAt(0, col.set(['#15161c', '#7b1a2a', '#24262e'][i % 3])); m.frustumCulled = false; m.userData.dentro = true; scene.add(m); interni.push(m) })
     return prepara(scene).then(() => { schiera = { chi, reti, buie, per: NOMI.map((_, k) => chi.filter(u => u.k === k)) }; ultima.w = 0; api.sporca() })
@@ -650,7 +688,7 @@ export async function creaOlimpico(canvas, { leggero }) {
     for (const u of chi) {
       const d = (u.x - x) ** 2 + (u.y - y) ** 2 + (u.z - z) ** 2; if ((u.x - x) ** 2 + (u.z - z) ** 2 < 0.33 && Math.abs(u.y - y) < 1.5) continue // la camera gli passa attraverso
       palla.center.set(u.x, u.y, u.z); palla.radius = 1.4; if (!tronco.intersectsSphere(palla)) continue
-      aggiungi(reti[u.k][coperto ? 3 : d < SOGLIE[0] ? 0 : d < SOGLIE[1] ? 1 : d < SOGLIE[2] ? 2 : 3], u)
+      aggiungi(reti[u.r >= 0 && alza.value > u.r * 0.6 + 0.12 ? 1 : u.k][coperto ? 3 : d < SOGLIE[0] ? 0 : d < SOGLIE[1] ? 1 : d < SOGLIE[2] ? 2 : 3], u)
     }
     for (const r of reti) spedisci(r)
   }
@@ -858,6 +896,7 @@ export async function creaOlimpico(canvas, { leggero }) {
     // k = risoluzione; economia = ombre che si muovono di rado, niente alone e meno gente scolpita
     economia() { SOGLIE.forEach((d, i) => { SOGLIE[i] = d * 0.4 }); ultima.w = 0; stringi = 0.65; ognitanto = 8; bagliore.attivo = false },
     qualita(k) { renderer.setPixelRatio(Math.min(devicePixelRatio, leggero ? 1.5 : 1.75) * k) },
+    alza, gara(g) { gara = g; api.sporca() },
     get pronto() { return pronto }, get caldo() { return scaldato === 2 }, dettaglio, ombre, raccogli,
     mostrato: () => visto(), // lo stadio e' sullo schermo: adesso puo' arrivare la gente
     // prima di mostrare lo stadio si preparano i programmi della scheda video, senza bloccare la pagina
@@ -875,6 +914,9 @@ export async function creaOlimpico(canvas, { leggero }) {
     disegna(t, fumo, foga, buio = 0) {
       if (!pronto) return
       if (daCaricare.length) renderer.initTexture(daCaricare.shift()); else if (scaldato === 1) { scaldato = 2; scalda() }
+      if (alza.value !== suPrima) { suPrima = alza.value; ultima.w = 0 } // le pose cambiano mentre le sciarpe salgono
+      for (const m of sciarpe) m.visible = alza.value > 0.02 && !coperto
+      if (gara) volta(t % 14 < 6 ? 0 : 1)
       tempo.value = t; salto.value = foga; led.offset.x = Math.floor(t * 40) / 2048
       telefoni.visible = buio > 0.01; telefoni.material.uniforms.uK.value = buio; renderer.toneMappingExposure = 1.15 - 0.62 * buio
       const dl = camera.position.distanceTo(luce.position), dietro = Math.hypot(camera.position.x, camera.position.z - P.CENTRO) > 83
