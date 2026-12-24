@@ -9,7 +9,7 @@ import { creaGiocatori } from './giocatori.js'
 import { creaBagliore } from './bagliore.js'
 import { SCALA, caricaModelli, folla as vestiFolla, soloOmbra } from './persone.js'
 import { RUMORE, uRumore } from './rumore.js'
-import { foto } from './immagini.js'
+import { foto, arrivate } from './immagini.js'
 
 const base = import.meta.env.BASE_URL
 let seme = 61
@@ -900,7 +900,7 @@ export async function creaOlimpico(canvas, { leggero }) {
     get pronto() { return pronto }, get caldo() { return scaldato === 2 }, dettaglio, ombre, raccogli,
     mostrato: () => visto(), // lo stadio e' sullo schermo: adesso puo' arrivare la gente
     // prima di mostrare lo stadio si preparano i programmi della scheda video, senza bloccare la pagina
-    async prepara() {
+    async prepara(avanza = () => {}) {
       camera.updateMatrixWorld(); scene.updateMatrixWorld()
       const vista = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)), subito = [], dopo = [], viste = new Set()
       scene.traverse(o => { if (siDisegna(o)) (o.isSprite || !o.frustumCulled || vista.intersectsObject(o) ? subito : dopo).push(o) })
@@ -909,7 +909,7 @@ export async function creaOlimpico(canvas, { leggero }) {
       await aPezzi(subito); figure(subito)
       while (daCaricare.length) { renderer.initTexture(daCaricare.shift()); await respiro() }
       pronto = true; api.sporca()
-      primo.then(() => { figure(dopo); return aPezzi(dopo) }).then(() => Promise.allSettled([mFolla, mGruppo, mGiocatori])).then(() => { const tutti = []; scene.traverse(o => { if (siDisegna(o)) tutti.push(o) }); return aPezzi(tutti) }).catch(() => {}).then(() => { scaldato = 1 })
+      primo.then(() => { figure(dopo); return aPezzi(dopo) }).then(() => { avanza(0.8); return Promise.allSettled([mFolla, mGruppo, mGiocatori, arrivate()]) }).then(() => { avanza(0.92); const tutti = []; scene.traverse(o => { if (siDisegna(o)) tutti.push(o) }); return aPezzi(tutti) }).catch(() => {}).then(() => { scaldato = 1 })
     },
     disegna(t, fumo, foga, buio = 0) {
       if (!pronto) return

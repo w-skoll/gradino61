@@ -167,12 +167,13 @@ tastoCori.addEventListener('click', async () => {
 })
 document.addEventListener('visibilitychange', () => suono.pausa(document.hidden))
 
-// ---------- sciarpata: si alzano quando ci si gira verso il campo, si abbassano per le coreografie ----------
-let alzate = 0, inAlto = false
+// ---------- sciarpata: prima il gruppo, quando gli si arriva davanti, poi tutto il settore quando ci si gira. Per le coreografie si abbassano ----------
+let alzate = 0, gruppo = 0, inAlto = false
 function sciarpata(dt) {
   const si = T > 4.42 && inCampo < 0.6
   if (si !== inAlto) { inAlto = si; if (si && inCampo < 0.1) suono.boato(0.6) }
   alzate = clamp(alzate + (si ? dt / 2.4 : -dt / 1.4), 0, 1); stadio.alza.value = alzate
+  gruppo = clamp(gruppo + (T > 3.68 && inCampo < 0.6 ? dt / 1.9 : -dt / 1.2), 0, 1); stadio.nostri.alza(gruppo)
 }
 
 // ---------- ciclo ----------
@@ -318,7 +319,7 @@ let inCoda = 0
 function fotografa() {
   inCoda = 0
   if (!stadio || attivo3d) return
-  dalCampo(); stadio.camera.position.copy(pos); stadio.camera.lookAt(mira); stadio.disegna(8, 0.8, 0)
+  stadio.alza.value = 1; stadio.nostri.alza(1); dalCampo(); stadio.camera.position.copy(pos); stadio.camera.lookAt(mira); stadio.disegna(8, 0.8, 0)
 }
 function adatta() {
   const canvas = $('#stadio')
@@ -334,12 +335,23 @@ function adatta() {
     attivo3d = false; fotografa()
   }
 }
+// il velo del caricamento (index.html) resta finche' lo stadio, la gente e le immagini non sono pronti
+const avanza = p => $('#attesa')?.style.setProperty('--p', p)
+async function scopri() {
+  const da = performance.now(), quadri = () => new Promise(f => requestAnimationFrame(f))
+  while (attivo3d && !stadio.caldo && performance.now() - da < 20000) await quadri()
+  avanza(1); await quadri(); await quadri(); window.viaAttesa?.()
+}
+avanza(0.12)
 await Promise.all(['16px "Russo One"', '16px Satisfy', '500 16px "Exo 2"', '700 16px "Exo 2"'].map(f => document.fonts.load(f))).catch(() => {})
+avanza(0.25)
 try { stadio = await creaOlimpico($('#stadio'), { leggero }); creaAgganci(); stadio.coreo.cambia = accendi; stadio.avvisa = () => { if (!attivo3d && !inCoda) inCoda = requestAnimationFrame(fotografa) } } catch (e) { console.warn('3D non disponibile, uso la versione ferma', e) }
+avanza(0.5)
 adatta()
+if (!stadio || !attivo3d) window.viaAttesa?.()
 if (attivo3d && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView()
 if (stadio && attivo3d) { s = scrollY; T = daScroll(s); camera(T); stadio.camera.position.copy(pos); stadio.camera.lookAt(mira) } // si prepara per primo quello che si ha davanti
-stadio?.prepara().then(() => { const mostra = () => { $('#stadio').classList.add('pronto'); requestAnimationFrame(stadio.mostrato) }; if (attivo3d) requestAnimationFrame(() => requestAnimationFrame(mostra)); else { fotografa(); mostra() } })
+stadio?.prepara(avanza).then(() => { avanza(0.7); scopri(); const mostra = () => { $('#stadio').classList.add('pronto'); requestAnimationFrame(stadio.mostrato) }; if (attivo3d) requestAnimationFrame(() => requestAnimationFrame(mostra)); else { fotografa(); mostra() } })
 // il calendario si chiede con calma, a stadio gia' visibile
 if (stadio) setTimeout(() => prossima().then(p => p && stadio.gara(p)), 2500)
 let lw = innerWidth, lh = innerHeight

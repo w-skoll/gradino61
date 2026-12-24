@@ -77,10 +77,13 @@ export function creaNostri({ cartella, carica, sporca, tempo, modelli, prepara, 
     const stoffa = vestito({ maglia: o.maglia || NERO, pelle: o.pelle, calzoni: o.corti || o.jeans, scarpe: o.scarpe || '#e8e4dc', capelli: o.capelli, labbra: '#a5685a', suola: '#d9d5cc', sciarpa: o.calze || o.fascia || o.pelle, bocca: '#2a0c0c' }, { barba: o.barba ? 1 : 0.22, petto: o.maglia ? null : petto, schiena: o.maglia ? null : schiena })
     modelli.then(f => {
       const nomi = [o.canta && !o.fascia ? 'canta' : 'testa', o.fascia && 'fascia', 'capelli', o.corti ? 'corti' : 'calzoni', o.posa].filter(Boolean)
-      const forma = unisci(nomi.map(n => (n === 'capelli' && o.cappello ? [f[n], 0.95, 0.985, 0.95] : [f[n]]))), corpo = new THREE.Mesh(forma, stoffa), ombra = soloOmbra(forma.livelli.at(-1)), viso = o.occhiali ? occhiali() : occhi()
+      const componi = nomi => unisci(nomi.map(n => (n === 'capelli' && o.cappello ? [f[n], 0.95, 0.985, 0.95] : [f[n]])))
+      // chi alza la sciarpa ha due corpi: braccia giu' finche' non si arriva, poi braccia alzate
+      const forma = componi(o.sciarpa === 'su' ? [...nomi.slice(0, -1), 'giu'] : nomi), alzata = o.sciarpa === 'su' && componi(nomi), corpo = new THREE.Mesh(forma, stoffa), ombra = soloOmbra(forma.livelli.at(-1)), viso = o.occhiali ? occhiali() : occhi()
       corpo.scale.setScalar(SCALA); ombra.scale.setScalar(SCALA); corpo.receiveShadow = true; corpo.visible = false; for (const m of viso) m.visible = false
       G.add(corpo, ombra, ...viso)
-      return prepara(G).then(() => { figura.minuti.push(...viso); figura.corpo = corpo; figura.ombra = ombra; figura.livelli = forma.livelli; corpo.visible = true; sporca() })
+      if (alzata) { const m = new THREE.Mesh(alzata, stoffa); m.visible = false; G.add(m); figura.pose = [forma.livelli, alzata.livelli] } // nascosta: serve solo a prepararla
+      return prepara(G).then(() => { figura.minuti.push(...viso); figura.corpo = corpo; figura.ombra = ombra; figura.livelli = forma.livelli; corpo.visible = true; figura.in = -1; sporca() })
     }).catch(() => {})
     if (o.cappello) {
       const g = v => (o.cappello < 0 ? v.rotateY(Math.PI) : v).rotateX(o.cappello < 0 ? 0.1 : -0.06), su = 1.672
@@ -90,7 +93,7 @@ export function creaNostri({ cartella, carica, sporca, tempo, modelli, prepara, 
       metti(alza(foglio(18, 6, (a, t) => { const k = lerp(-1.15, 1.15, a); return v3(Math.sin(k) * (0.111 + t * 0.012), 0.004 - t * t * 0.02 - Math.sin(k) ** 2 * 0.022 * t, Math.cos(k) * (0.128 + t * 0.012) + t * 0.088 * Math.cos(k * 1.2) ** 0.7) })), '#1a1b20')
       const scritta = new THREE.Mesh(alza(foglio(12, 6, (a, b) => { const k = lerp(-0.66, 0.66, a), q = lerp(0.12, 0.62, b); return v3(Math.sin(k) * Math.cos(q) * 0.1135, Math.sin(q) * 0.1235, Math.cos(k) * Math.cos(q) * 0.1318) })), mRicamo); figura.minuti.push(scritta); G.add(scritta)
     }
-    const tocca = (geo, azione) => { const m = new THREE.Mesh(geo, mat.nulla); m.userData.azione = azione; G.add(m) }
+    const tocca = (geo, azione) => { const m = new THREE.Mesh(geo, mat.nulla); m.userData.azione = azione; G.add(m); return m }
     if (!o.maglia) tocca(new THREE.BoxGeometry(0.42, 0.56, 0.28).translate(0, 1.12, 0), 'maglietta')
     if (o.cappello) tocca(new THREE.SphereGeometry(0.17).translate(0, 1.72, 0), 'cappellino')
     // sciarpa: tesa sopra la testa, al collo oppure annodata in vita
@@ -99,13 +102,16 @@ export function creaNostri({ cartella, carica, sporca, tempo, modelli, prepara, 
       const [a, b] = mani, meno = b.clone(), piu = a.clone(), dir = piu.clone().sub(meno).normalize(), da = meno.clone().addScaledVector(dir, -0.2), aa = piu.clone().addScaledVector(dir, 0.2)
       const f = (t, h) => da.clone().lerp(aa, t).add(v3(0, (h - 0.5) * 0.215 - Math.sin(clamp((t - 0.14) / 0.72, 0, 1) * Math.PI) * 0.035 - Math.max(0, Math.abs(t - 0.5) - 0.37) ** 1.5 * 1.1, 0.045))
       const diritto = o.verso > 0 ? mat.Aa : mat.Ba, rovescio = o.verso > 0 ? mat.Ba : mat.Aa
-      G.add(new THREE.Mesh(foglio(28, 2, f), diritto), new THREE.Mesh(foglio(28, 2, (t, h) => f(1 - t, h)), rovescio)); tocca(new THREE.BoxGeometry(1.4, 0.32, 0.12).translate(0, mani[0].y, 0.1), 'sciarpa')
-    } else if (S === 'collo') {
+      const tesa = new THREE.Group(), box = tocca(new THREE.BoxGeometry(1.4, 0.32, 0.12).translate(0, mani[0].y, 0.1), 'sciarpa')
+      tesa.add(new THREE.Mesh(foglio(28, 2, f), diritto), new THREE.Mesh(foglio(28, 2, (t, h) => f(1 - t, h)), rovescio)); tesa.visible = false; G.add(tesa); Object.assign(figura, { tesa, box, k: 0, in: -1 })
+    }
+    if (S === 'collo' || S === 'su') {
       const p = [], l = [], orizz = v3(0.125, 0, 0), davanti = (x, y) => v3(x, y, Math.sqrt(Math.max(0, 1 - (x / (largoBusto(y) * 1.12)) ** 2)) * largoBusto(y) * 0.74 + 0.022)
       for (const y of [0.98, 1.08, 1.2, 1.32]) { p.push(davanti(0.085, y)); l.push(orizz.clone()) }
       for (let i = 0; i <= 8; i++) { const a = lerp(0.75, Math.PI * 2 - 0.75, i / 8); p.push(v3(Math.sin(a) * 0.1, 1.46 - Math.cos(a) * 0.02 - (i === 0 || i === 8 ? 0.03 : 0), Math.cos(a) * 0.092 + 0.008)); l.push(v3(-Math.sin(a) * 0.03, 0.115, -Math.cos(a) * 0.03)) }
       for (const y of [1.32, 1.2, 1.08, 0.94]) { p.push(davanti(-0.075, y)); l.push(orizz.clone().negate()) }
-      G.add(new THREE.Mesh(nastro(p, l), o.verso > 0 ? mat.A : mat.B)); tocca(new THREE.BoxGeometry(0.3, 0.2, 0.3).translate(0, 1.46, 0.02), 'sciarpa')
+      const giro = new THREE.Mesh(nastro(p, l), o.verso > 0 ? mat.A : mat.B); G.add(giro)
+      if (S === 'su') figura.giro = giro; else tocca(new THREE.BoxGeometry(0.3, 0.2, 0.3).translate(0, 1.46, 0.02), 'sciarpa')
     } else if (S === 'vita') {
       const p = [], l = []
       for (let i = 0; i <= 16; i++) { const a = 0.7 + (i / 16) * Math.PI * 2; p.push(v3(Math.sin(a) * 0.222, 0.9 + Math.cos(a) * 0.012, Math.cos(a) * 0.158)); l.push(v3(0, -0.13, 0)) }
@@ -166,6 +172,19 @@ export function creaNostri({ cartella, carica, sporca, tempo, modelli, prepara, 
         const d = f.G.position.distanceTo(camera.position) / stringi, k = d < LONTANO[0] ? 0 : d < LONTANO[1] ? 1 : 2, vede = d < LONTANO[2]
         if (f.corpo && f.livello !== k) { f.livello = k; f.corpo.geometry = f.livelli[k] }
         for (const m of f.minuti) m.visible = vede
+      }
+    },
+    // k da 0 a 1: le sciarpe salgono dal collo alle mani alzate, uno dopo l'altro
+    alza(k) {
+      let i = 0
+      for (const f of figure) {
+        if (!f.tesa) continue
+        const r = ((i++ * 3) % 7) / 7 * 0.45, u = clamp((k - r) / 0.55, 0, 1), su = u * u * (3 - 2 * u), alta = su > 0.12 ? 1 : 0
+        if (f.k !== su) { f.k = su; f.tesa.position.y = (su - 1) * 0.3; f.tesa.scale.x = 0.4 + 0.6 * su }
+        if (f.in === alta) continue
+        f.in = alta; f.tesa.visible = !!alta; f.giro.visible = !alta; f.box.position.y = alta ? 0 : -0.46
+        if (f.corpo && f.pose) { f.livelli = f.pose[alta]; f.corpo.geometry = f.livelli[Math.max(0, f.livello)]; f.ombra.geometry = f.livelli.at(-1) }
+        sporca()
       }
     },
     ombre(si) { for (const f of figure) if (f.ombra) f.ombra.visible = si },
