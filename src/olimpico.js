@@ -451,17 +451,14 @@ export function creaOlimpico(canvas, { leggero }) {
 
   const postoNoi = P.NOI.scalaSopra + (0.98 / P.raggio(61)) * 57.296
   const daScala = (g, f) => ((g - (f < 40 ? P.NOI.scalaSotto : P.NOI.scalaSopra)) * P.raggio(f)) / 57.296 // metri dalla nostra scala
-  // posti lasciati al gruppo, e un po' d'aria dove la camera si abbassa sui gradini o sul seggiolino
-  const riservato = (g, f) => { const m = daScala(g, f); return nostri.occupato(g, f) || (f === 60 && Math.abs(m - 0.98) < 0.62) || (f > 54 && f < 61 && Math.abs(m) < 3.1) }
-  const vicini = [], lontani = [], vuoti = [], limite = leggero ? [3.5, 15.5] : [-1, 18.5]
+  const vicini = [], lontani = [], limite = leggero ? [3.5, 15.5] : [-1, 18.5]
   const passo = leggero ? 0.54 : 0.5
   for (const f of file) {
     const r = P.raggio(f), dg = (g0) => (g0 / r) * 57.296
     for (let g = -P.ARCO + 1; g < P.ARCO - 1;) {
       const vicino = g > limite[0] && g < limite[1]
       const gg = g + dg((caso() - 0.5) * 0.12)
-      if (P.libero(gg, f) && riservato(gg, f) && !nostri.occupato(gg, f) && !(f === 61 && Math.abs(daScala(gg, f) - 0.98) < 0.52)) vuoti.push([gg, f])
-      if (P.libero(gg, f) && !riservato(gg, f) && caso() > 0.05 && !(Math.abs(gg - postoNoi) * r / 57.3 < 0.52 && f === 61)) (vicino ? vicini : lontani).push([gg, f])
+      if (P.libero(gg, f) && !nostri.occupato(gg, f) && (caso() > 0.05 || (f > 50 && Math.abs(daScala(gg, f)) < 6)) && !(Math.abs(gg - postoNoi) * r / 57.3 < 0.52 && f === 61)) (vicino ? vicini : lontani).push([gg, f])
       g += dg(vicino ? passo : leggero ? 0.95 : 0.6)
     }
   }
@@ -481,7 +478,7 @@ export function creaOlimpico(canvas, { leggero }) {
   // chi sale con noi nella scalinata interna
   const salgono = [[5.2, 86.2], [8.9, 87.2], [7.75, 85.7], [5.75, 89.4], [8.4, 90.6], [6.6, 87.4]].map(([g, r]) => ({ p: P.punto(g, r, P.pavimentoTunnel(Math.floor((r - N.cima) / N.pedata + 1) * N.pedata + N.cima - 0.001)), a: Math.PI - g / 57.296, s: 0.96 + caso() * 0.08, l: 1.05, b: 'dentro' }))
   // niente braccia alzate subito davanti ai nostri occhi
-  const davanti = ([g, f]) => (f > 55 && f < 62 && Math.abs(g - postoNoi) * 1.55 < 2.4) || (f > 28 && f < 39 && Math.abs(g - N.g) < 4)
+  const davanti = ([g, f]) => (f > 51 && f < 62 && Math.abs(daScala(g, f)) < 3.6) || (f > 28 && f < 39 && Math.abs(g - N.g) < 4)
   const posaDi = i => (davanti(vicini[i]) ? 0 : [0, 1, 0, 2, 0][i % 5]), NOMI = ['giu', 'su', 'pugno']
   // ognuno cambia dettaglio con la distanza (v scolpito, m medio, l leggero, z sagoma) e chi e' fuori inquadratura non si disegna
   const LIVELLI = ['v', 'm', 'l', 'z'], ABITI = ['#15161c', '#101014', '#1b1d26', '#24262e', '#2c2f3a', '#1d2536', '#3a3d45', '#5f1524', '#6d1a2a', '#7b1a2a', '#4c4a48', '#8f8a82', '#b9790c']
@@ -506,7 +503,8 @@ export function creaOlimpico(canvas, { leggero }) {
     ultimaVista.copy(pv); tronco.setFromProjectionMatrix(pv); const { x, y, z } = camera.position, { chi, reti } = schiera
     for (const r of reti) for (const m of r) m.count = 0
     for (const u of chi) {
-      const d = (u.x - x) ** 2 + (u.y - y) ** 2 + (u.z - z) ** 2; palla.center.set(u.x, u.y, u.z); palla.radius = d < 60 ? 3 : 1.3; if (!tronco.intersectsSphere(palla)) continue
+      const d = (u.x - x) ** 2 + (u.y - y) ** 2 + (u.z - z) ** 2; palla.center.set(u.x, u.y, u.z); palla.radius = d < 60 ? 3 : 1.3; if ((u.x - x) ** 2 + (u.z - z) ** 2 < 0.33 && Math.abs(u.y - y) < 1.5) continue // la camera gli passa attraverso
+      if (!tronco.intersectsSphere(palla)) continue
       const m = reti[u.k][d < SOGLIE[0] ? 0 : d < SOGLIE[1] ? 1 : d < SOGLIE[2] ? 2 : 3], i = m.count++; m.instanceMatrix.array.set(u.m, i * 16); m.instanceColor.array.set(u.c, i * 3)
     }
     for (const r of reti) for (const m of r) { m.visible = m.count > 0; if (m.count) for (const a of [m.instanceMatrix, m.instanceColor]) { a.clearUpdateRanges(); a.addUpdateRange(0, m.count * a.itemSize); a.needsUpdate = true } }
@@ -514,7 +512,7 @@ export function creaOlimpico(canvas, { leggero }) {
   const laggiu = lontani.map(persona)
   metti(lontano, laggiu, GIACCHE); metti(testina, laggiu, [...PELLE, ...CAPELLI])
   // seggiolini azzurri nella zona che attraversiamo
-  const posti = [...vicini, ...vuoti, ...nostri.elenco.filter(([x]) => Math.abs(x) > 0.7).map(([x, f]) => [P.NOI.scalaSopra + (x / P.raggio(f)) * 57.296, f])], accanto = ([g, f]) => Math.abs(daScala(g, f)) < 3.6
+  const posti = [...vicini, ...nostri.elenco.filter(([x]) => Math.abs(x) > 0.7).map(([x, f]) => [P.NOI.scalaSopra + (x / P.raggio(f)) * 57.296, f])], accanto = ([g, f]) => Math.abs(daScala(g, f)) < 3.6
   const plastica = new THREE.MeshPhongMaterial({ color: '#2f6fb8', specular: '#2c3d52', shininess: 22, side: THREE.DoubleSide })
   for (const [elenco, forma] of [[posti.filter(accanto), seggiolino(leggero ? 6 : 8, leggero ? 10 : 14)], [posti.filter(p => !accanto(p)), seggiolino(2, 5, false)]]) {
     const sedie = new THREE.InstancedMesh(forma, plastica, elenco.length)
