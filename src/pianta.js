@@ -15,11 +15,11 @@ export const VOMITORI = [[4.1, 10.1], [18.4, 24.4], [32.7, 38.6], [46.8, 52.4]]
 // ogni blocco d'uscita ha due porte sul ballatoio, sotto una soletta all'altezza della fila 43
 export const PORTE = [0.4, 2.3], SOLETTA = 17.02
 export const CANCELLO = [6.05, 7.95] // varco nella vetrata a bordo campo, davanti alla nostra scala
-// scalinata interna: tre rampe affiancate, divise solo da tubolari, dal piano terra fino all'uscita sul ballatoio
-export const TUNNEL = { g0: 4.6, g1: 9.6, g: 7.1, corsie: [6.27, 7.93], cima: 85.2, gradini: 32, alzata: 0.17, pedata: 0.3, fondo: 103.4 }
+// scalinata interna, dal ballatoio in giu': tre rampe divise da tubolari, un pianerottolo (da 94.8 a piano), una seconda scalinata che esce all'aperto (da bocca) e arriva all'asfalto (fondo)
+export const TUNNEL = { g0: 4.6, g1: 9.6, g: 7.1, corsie: [6.27, 7.93], cima: 85.2, gradini: 32, alzata: 0.17, pedata: 0.3, piano: 99.3, gradini2: 30, bocca: 103.2, fondo: 108.3 }
 export function pavimentoTunnel(r) {
   const T = TUNNEL, k = Math.min(Math.max((r - T.cima) / T.pedata, 0), T.gradini)
-  return BALLATOIO.y - k * T.alzata
+  return BALLATOIO.y - (k + Math.min(Math.max((r - T.piano) / T.pedata, 0), T.gradini2)) * T.alzata
 }
 export const NOI = { scalaSotto: 7, scalaSopra: 10.75, fila: 61 }
 
