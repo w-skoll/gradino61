@@ -116,6 +116,7 @@ h2 { font: 400 clamp(1.7rem, 4.2vw, 3.5rem)/1.04 var(--titoli); letter-spacing: 
 }
 .guarda.visibile { opacity: 1; visibility: visible; }
 .guarda::before { content: ''; position: absolute; z-index: -1; inset: -3.5rem -50vw -6rem; background: linear-gradient(transparent, rgb(29 11 17 / .85) 45%); }
+.guarda.campo::before { top: -12rem; background: linear-gradient(transparent, rgb(29 11 17 / .82) 45%); } /* prende anche la barra delle coreografie */
 .guarda .bottone { pointer-events: auto; white-space: nowrap; }
 .quadro-arrivo { place-items: end start; padding-bottom: clamp(1.5rem, 5svh, 3.5rem); background: linear-gradient(transparent 52%, rgb(20 6 11 / .85)); }
 .arrivo { display: grid; justify-items: start; gap: .7rem; text-shadow: 0 1px 2px rgb(20 3 7 / .9), 0 0 18px rgb(20 3 7 / .8); }
@@ -156,12 +157,10 @@ h2 { font: 400 clamp(1.7rem, 4.2vw, 3.5rem)/1.04 var(--titoli); letter-spacing: 
 
 /* ---------- Scelta della coreografia ---------- */
 .coreografie {
-  position: fixed; z-index: 6; left: 50%; bottom: max(1.25rem, 3svh); translate: -50% 0; width: max-content; max-width: calc(100vw - 2rem); text-align: center;
-  opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s, bottom .3s;
+  position: fixed; z-index: 6; left: 50%; bottom: calc(max(1.5rem, 4svh) + 4rem); translate: -50% 0; width: max-content; max-width: calc(100vw - 2rem); text-align: center;
+  opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s;
 }
-.coreografie::before { content: ''; position: absolute; z-index: -1; inset: -4rem -50vw -6rem; background: linear-gradient(transparent, rgb(29 11 17 / .82) 50%); pointer-events: none; }
 .coreografie.visibile { opacity: 1; visibility: visible; }
-.coreografie.alta { bottom: calc(max(1.5rem, 4svh) + 4rem); }
 .coreografie p { padding-bottom: .3rem; min-height: 2.2rem; }
 .coreografie b { font: 400 1.35rem/1.3 var(--titoli); color: var(--giallo); margin-right: .5rem; }
 .coreografie div { display: grid; grid-template-columns: repeat(10, auto); gap: 0 1.35rem; justify-content: center; }
@@ -204,14 +203,13 @@ h2 { font: 400 clamp(1.7rem, 4.2vw, 3.5rem)/1.04 var(--titoli); letter-spacing: 
   .uno > img { max-height: 40dvh; }
   .griglia { grid-template-columns: repeat(2, 1fr); }
   .griglia button { grid-template-rows: 8rem auto; }
-  .coreografie { width: calc(100vw - 2rem); text-align: center; }
+  .coreografie { width: calc(100vw - 2rem); bottom: calc(max(1.5rem, 4svh) + 7rem); }
   .coreografie p { min-height: 3.6rem; }
   .coreografie p span { display: block; font-size: .92rem; }
   .coreografie div { grid-template-columns: repeat(5, auto); gap: 0 .4rem; justify-content: space-between; }
   .coreografie button { font-size: .95rem; min-width: 2.75rem; }
   .scorri.inizio { left: auto; right: 1.25rem; translate: 0 .8rem; }
   .scorri.inizio.visibile { translate: 0 0; }
-  .coreografie.alta { bottom: calc(max(1.5rem, 4svh) + 7rem); }
   body { font-size: 1rem; }
   .testata :is(a, nav button) { font-size: .9rem; }
   .testata nav { gap: .7rem; }

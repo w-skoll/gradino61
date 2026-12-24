@@ -201,9 +201,19 @@ def folla(nome, liv):  # chi sta intorno: una figura intera per posa, a due dist
                 s = 1 if i == 0 else -1; _, go, _ = braccio(c, s); u = (c - go) / np.linalg.norm(c - go); z.add(lambda p: mano(p, c - u * .055, u, V(-s, 0, .2), c[1] > 1.4, s), c - .13, c + .13, h * .42, 'pelle')
             P[sigla + k] = z.fine()
     scrivi(nome, P)
+def giocatori(nome, liv):  # chi gioca: braccia larghe e gambe dritte, a muoverle ci pensa src/giocatori.js
+    P = {}; m = [V(.56, .98, .03), V(-.56, .98, .03)]; lo, hi = confini(m); suole = lambda X: np.where(X[:, 1] < .025, ZONE['suola'], ZONE['scarpe'])
+    for k, h in liv:
+        z = Pezzo().add(lambda p: maglia(p, m), lo, hi, h, 'maglia').add(lambda p: nude(p, m), lo, hi, h, 'pelle').add(lambda p: testa(p, False) - .001, [-.14, 1.42, -.17], [.14, 1.8, .17], h * .62, 'pelle').add(capelli, [-.14, 1.48, -.17], [.14, 1.84, .16], h * .75, 'capelli')
+        z.add(lambda p: calzoni(p, True), [-.29, .4, -.22], [.29, 1.0, .22], h, 'calzoni').add(gambe, [-.26, .02, -.18], [.26, .74, .18], h * .85, lambda X: np.where(X[:, 1] < .42, ZONE['sciarpa'], ZONE['pelle'])).add(scarpe, [-.3, -.05, -.2], [.3, .2, .32], h * .8, suole)
+        for i, c in enumerate(m):
+            s = 1 if i == 0 else -1; _, go, c = braccio(c, s); u = (c - go) / np.linalg.norm(c - go); z.add(lambda p: mano(p, c - u * .055, u, V(-s, 0, .2), False, s), c - .15, c + .15, h * .5, 'pelle')
+        P[k] = z.fine()
+    scrivi(nome, P)
 D = 'public/modelli/'
 cosa = sys.argv[1] if len(sys.argv) > 1 else 'tutto'
 if cosa in ('a', 'tutto'): vicine(D + 'gruppo.bin', 1.7, 1.3)
 if cosa in ('b', 'tutto'): vicine(D + 'gruppo-tel.bin', 2.05, 1.8)
 if cosa in ('c', 'tutto'): folla(D + 'folla.bin', (('v', .036), ('m', .062), ('l', .088)))
 if cosa in ('d', 'tutto'): folla(D + 'folla-tel.bin', (('v', .045), ('m', .068), ('l', .092)))
+if cosa in ('e', 'tutto'): giocatori(D + 'giocatori.bin', (('v', .024), ('l', .05)))

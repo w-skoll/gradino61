@@ -4,6 +4,7 @@ import * as P from './pianta.js'
 import { GRUPPI } from './gruppi.js'
 import { creaNostri, seggiolino } from './nostri.js'
 import { creaCoreografie } from './coreografie.js'
+import { creaGiocatori } from './giocatori.js'
 import { RUMORE, SCALA, caricaModelli, folla as vestiFolla } from './persone.js'
 
 const base = import.meta.env.BASE_URL
@@ -379,6 +380,8 @@ export function creaOlimpico(canvas, { leggero }) {
   const porta = mergeGeometries([[-3.66, 1.22, 0.12, 2.44], [3.66, 1.22, 0.12, 2.44], [0, 2.44, 7.44, 0.12]].map(([x, y, w, h]) => new THREE.BoxGeometry(w, h, 0.12).translate(x, y, 0)))
   for (const z of [52.5, -52.5]) { const m = new THREE.Mesh(porta, new THREE.MeshBasicMaterial({ color: '#f4f4ee' })); m.position.z = z; scene.add(m) }
 
+  const partita = creaGiocatori({ scene, modelli: caricaModelli(`${base}modelli/giocatori.bin`), leggero, sporca: () => api.sporca() })
+
   // ---------- copertura ----------
   const tetto = new Quadri(), traliccio = new Quadri()
   for (let k = 1; k < giro.length; k++) {
@@ -677,7 +680,7 @@ export function creaOlimpico(canvas, { leggero }) {
   nostri.gruppo.traverse(m => m.userData.azione && toccabili.push(m))
   const raggio = new THREE.Raycaster(), mirino = new THREE.Vector2(); let fovBase = 60, giriOmbra = 0
   const api = {
-    renderer, scene, camera, noi, nostri, coreo, muraleP, fovBase: () => fovBase, sporco: true, avvisa: null, sporca() { api.sporco = true; api.avvisa?.() },
+    renderer, scene, camera, noi, nostri, coreo, partita, muraleP, fovBase: () => fovBase, sporco: true, avvisa: null, sporca() { api.sporco = true; api.avvisa?.() },
     taglia(w, h) { renderer.setSize(w, h, false); telefoni.material.uniforms.uH.value = renderer.domElement.height; camera.aspect = w / h; fovBase = camera.fov = w / h < 0.8 ? 72 : 60; camera.updateProjectionMatrix(); },
     zoom(k) { const f = fovBase * k; if (Math.abs(f - camera.fov) > 0.01) { camera.fov = f; camera.updateProjectionMatrix() } },
     // cosa c'e' sotto il dito o il puntatore (coordinate da -1 a 1)

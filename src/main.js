@@ -10,19 +10,18 @@ const fermo = matchMedia('(prefers-reduced-motion: reduce)')
 const leggero = matchMedia('(max-width: 760px), (pointer: coarse)').matches
 const { clamp, lerp, smoothstep } = THREE.MathUtils
 
-// Percorso: T va da -3 (in fondo alla scalinata interna) a 5 (al 61, girati verso il campo) e a 6 (finale, sopra il gruppo)
-// -3/-2 si sale verso la luce, -2/0 si esce, si scende in campo e ci si gira verso la curva,
-// 0-1 dal campo alla scala 19B, 1-2 file 1-38, 2-3 ballatoio, 3-4 file 41-61, 4-5 ci si gira, 5-6 finale
-// Soste: murale nel sottopassaggio, coreografie dal campo, gruppo, seggiolino
+// Percorso: T va da 1 (in fondo alla scalinata interna) a 5 (al 61, girati verso il campo) e a 6 (finale, sopra il gruppo)
+// 1-2 si sale verso la luce, 2-3 si esce sul ballatoio, uno sguardo al campo e si arriva alla nostra scala, 3-4 file 41-61, 4-5 ci si gira, 5-6 finale
+// Soste: murale nel sottopassaggio, campo dal ballatoio, gruppo, seggiolino. A centrocampo si va solo con il tasto.
 const stretto = () => innerWidth / innerHeight < 0.8
-const SOSTA = { murale: -2.53, gruppo: 3.77, sedia: 4.02 }
+const SOSTA = { gruppo: 3.77, sedia: 4.02 }
 const tappe = [
-  ['#ingresso', () => [[0, -3], [0.15, -3], [1, -2.57], [1.4, -2.49], [2.1, -2], [2.4, -1.94], [3.5, -1.1], [4.3, -0.55], [6, -0.42], [6.7, 0], [7.7, 1]], [-1, 0.45]],
-  ['#tappa-materiale', () => [[0, 2], [0.7, 2.4], [1.35, 3], [1.95, 3.55]]],
+  ['#ingresso', () => [[0, 1], [0.15, 1], [1, 1.43], [1.4, 1.51], [2.1, 2], [2.9, 2.4], [4.2, 2.95]], [-1, 0.45]],
+  ['#tappa-materiale', () => [[0, 3.06], [1.95, 3.6]]],
   ['#tappa-arrivo', () => [[0.1, SOSTA.gruppo - 0.02], [1.2, SOSTA.gruppo + 0.02], [1.75, 4], [2.05, 4.04], [2.6, 5], [3.9, 5], [5.1, 6], [9, 6]], [4.85, 99]],
 ].map(([id, nodi, vista]) => ({ el: $(id), quadro: $(id + ' .quadro'), nodi, vista }))
 
-let vh = 1, punti = [], T = 0, s = scrollY, stadio, attivo3d = false
+let vh = 1, punti = [], T = 1, s = scrollY, stadio, attivo3d = false
 let inCampo = 0, versoCampo = false
 const giro = { x: 0, y: 0, vx: 0 }
 
@@ -39,64 +38,37 @@ function daScroll(y) {
 // ---------- camera ----------
 const pos = new THREE.Vector3(), mira = new THREE.Vector3(), tmp = new THREE.Vector3()
 const OCCHI = 1.72, RAD = Math.PI / 180, r61 = P.raggio(61) + 0.36
-const G1 = P.NOI.scalaSotto, G2 = P.NOI.scalaSopra, RB = 81.8
+const G2 = P.NOI.scalaSopra, RB = 81.8
 const morbido = x => x * x * (3 - 2 * x)
 
-// tappe della camera fuori dalla scala: [T, x, y, z, direzione, inclinazione]; direzione 0 = verso la Sud, PI = verso la Nord
-const N = P.TUNNEL, uscita = P.punto(N.g, 81.9, P.BALLATOIO.y + OCCHI)
-const volo = [
-  [-2, ...uscita, Math.PI + N.g * RAD, -0.02],
-  [-1.6, -2.5, 17.5, 82, Math.PI + 0.03, -0.12],
-  [-1.1, 0.5, 11.5, 23, Math.PI, -0.46],
-  [-0.55, 1.5, 3.6, -17.5, 0.02, 0.05],
-  [-0.42, 0.9, 3.7, -16.5, 0.012, 0.06],
-  [0, -4, 10, 50, 0, 0.096],
-]
-function lungoVolo(t, i) { // curva morbida fra le tappe
-  let k = 1; while (k < volo.length - 1 && t > volo[k][0]) k++
-  const a = volo[k - 1], b = volo[k], h = b[0] - a[0], x = clamp((t - a[0]) / h, 0, 1)
-  const pend = j => (j <= 0 || j >= volo.length - 1 ? 0 : (() => { const p = (volo[j][i] - volo[j - 1][i]) / (volo[j][0] - volo[j - 1][0]), q = (volo[j + 1][i] - volo[j][i]) / (volo[j + 1][0] - volo[j][0]); return p * q <= 0 ? 0 : (2 * p * q) / (p + q) })())
-  const x2 = x * x, x3 = x2 * x
-  return a[i] * (2 * x3 - 3 * x2 + 1) + b[i] * (3 * x2 - 2 * x3) + pend(k - 1) * h * (x3 - 2 * x2 + x) + pend(k) * h * (x3 - x2)
-}
+const N = P.TUNNEL
 const guardaVerso = (f, alza) => mira.set(pos.x - Math.sin(f) * 10, pos.y + alza * 10, pos.z + Math.cos(f) * 10)
-const CAMPO = [0, 3, -16] // a centrocampo, con lo stemma davanti e la curva di fronte
+const evita = { x: 0, z: 0 }, CAMPO = [0, 3, -16] // a centrocampo, con lo stemma davanti e la curva di fronte
 const gobba = (t, a, b, c, d) => smoothstep(t, a, b) * (1 - smoothstep(t, c, d))
 let viste = {}
 function inquadrature() { // punti in cui la camera si ferma a leggere, dipendono dalla forma dello schermo
   const fov = stadio.fovBase(), a = stadio.camera.aspect, k = stretto()
   viste = { sedia: stadio.nostri.vicino(a, fov), finale: { occhio: new THREE.Vector3(...P.punto(G2 + (k ? 0 : 0.35), P.raggio(65.6), P.quota(65.6) + 2.7)), mira: new THREE.Vector3(k ? -11 : -8, k ? -16 : -12, 0) } }
   // sul telefono si arretra, cosi' la curva ci sta quasi tutta
-  CAMPO[1] = k ? 7 : 3; CAMPO[2] = k ? -50 : -16
-  volo[3][2] = k ? 7.4 : 3.6; volo[3][3] = k ? -51.5 : -17.5; volo[4][2] = k ? 7.6 : 3.7; volo[4][3] = k ? -50 : -16.5
+  CAMPO[1] = k ? 7 : 3; CAMPO[2] = k ? -50 : -16; evita.z = CAMPO[2]
 }
 const accosta = (v, w) => { if (w > 0) { pos.lerp(v.occhio, w); mira.sub(tmp.copy(pos)).normalize(); mira.lerp(tmp2.copy(v.mira || v.centro).sub(pos).normalize(), w).multiplyScalar(10).add(pos) } }
 const tmp2 = new THREE.Vector3()
 
 function camera(t) {
-  if (t < -2) {
-    const r = lerp(97.6, 81.9, t + 3), passo = Math.abs(Math.sin(((r - 82) * Math.PI) / 0.6)) * 0.05
+  if (t < 2) {
+    const r = lerp(97.6, 81.9, t - 1), passo = Math.abs(Math.sin(((r - 82) * Math.PI) / 0.6)) * 0.05
     pos.set(...P.punto(N.g, r, P.pavimentoTunnel(r) + OCCHI + passo))
-    const m = gobba(t, -2.8, -2.57, -2.48, -2.2) // un'occhiata al nostro tondo dipinto sul muro
-    guardaVerso(Math.PI + N.g * RAD + m * (stretto() ? 0.95 : 0.72), lerp(lerp(0.34, -0.02, morbido(clamp((97 - r) / 13.5, 0, 1))), 0.26, m)); return 1
+    const m = gobba(t, 1.2, 1.43, 1.52, 1.8) // un'occhiata al nostro tondo dipinto sul muro
+    guardaVerso(Math.PI + N.g * RAD + m * (stretto() ? 0.95 : 0.72), lerp(lerp(0.34, -0.02, morbido(clamp((97 - r) / 13.5, 0, 1))), 0.26, m)); return Math.round(lerp(1, 38, t - 1))
   }
-  if (t < 0) {
-    pos.set(lungoVolo(t, 1), lungoVolo(t, 2), lungoVolo(t, 3))
-    guardaVerso(lungoVolo(t, 4), lungoVolo(t, 5)); return 1
-  }
-  let g = G1, r = 51.5, gira = 0, alza = 0.42
-  if (t < 1) {
-    const e = morbido(t), a = volo[5], b = P.punto(G1, 51.5, P.pavimento(51.5) + OCCHI)
-    pos.set(lerp(a[1], b[0], e), lerp(a[2], b[1], e) - Math.sin(e * Math.PI) * 1.2, lerp(a[3], b[2], e))
-    guardaVerso(lerp(a[4], G1 * RAD, e), lerp(a[5], alza, e)); return 1
-  }
-  // arrivando sul ballatoio ci si volta subito lungo le vetrate, poi si torna verso la scala
-  const k = gobba(t, 1.84, 2.08, 2.3, 2.56); alza = lerp(0.42, 0.02, k); gira = k * 1.62
-  if (t < 2) r = lerp(51.5, RB, t - 1)
-  else if (t < 3) { r = RB; g = lerp(G1, G2, smoothstep(t, 2.08, 2.6)) }
-  else if (t < 4) { g = G2; r = lerp(RB, r61, t - 3); alza = lerp(0.44, 0.22, gobba(t, 3.45, 3.7, 3.9, 4.1)) }
+  let g = G2, r = RB, gira = 0, alza = 0.44
+  if (t < 3) { // fuori: prima il campo, poi lungo le vetrate fino alla nostra scala
+    const e = smoothstep(t, 2.45, 2.97); r = lerp(81.9, RB, t - 2); g = lerp(N.g, G2, smoothstep(t, 2.42, 2.92))
+    gira = Math.PI * (1 - e); alza = lerp(-0.02 - 0.2 * smoothstep(t, 2.05, 2.4), 0.44, e)
+  } else if (t < 4) { r = lerp(RB, r61, t - 3); alza = lerp(0.44, 0.22, gobba(t, 3.45, 3.7, 3.9, 4.1)) }
   else { const e = morbido(clamp(t - 4, 0, 1)); r = r61; g = G2 + (e * 0.98) / r61 / RAD; gira = e * Math.PI; alza = lerp(0.44, -0.3, e) }
-  const passo = t < 3.98 && (t < 2 || t > 3) ? Math.abs(Math.sin((r - 50) * Math.PI / 0.7)) * 0.045 : 0
+  const passo = t < 3.98 && t > 3 ? Math.abs(Math.sin((r - 50) * Math.PI / 0.7)) * 0.045 : 0
   pos.set(...P.punto(g, r, P.pavimento(r) + OCCHI + passo))
   const c = morbido(inCampo) // 0 seduti al 61, 1 a centrocampo
   if (c > 0) pos.set(lerp(pos.x, CAMPO[0], c), lerp(pos.y, CAMPO[1], c) + Math.sin(c * Math.PI) * 5, lerp(pos.z, CAMPO[2], c))
@@ -108,7 +80,7 @@ function camera(t) {
   return P.filaDa(r)
 }
 
-// ---------- cartellino "Noi siamo qui", solo in apertura ----------
+// ---------- cartellino "Noi siamo qui", si vede da centrocampo ----------
 const noi = $('#noi')
 function cartellino(mostra, W, H) {
   if (mostra) {
@@ -128,7 +100,7 @@ $('#voce-materiale').addEventListener('click', e => { if (attivo3d) { e.preventD
 function creaAgganci() {
   const N = stadio.nostri, sopra = (i, y) => { const o = N.persone[i]; return new THREE.Vector3(o.position.x, o.userData.y + y, o.position.z) }, S = N.sedia.position
   const elenco = [
-    ['Scarica i loghi', 'loghi', stadio.muraleP.clone().setY(stadio.muraleP.y - 0.75), -2.68, -2.35],
+    ['Scarica i loghi', 'loghi', stadio.muraleP.clone().setY(stadio.muraleP.y - 0.75), 1.32, 1.65],
     ['Sciarpa', 'sciarpa', sopra(4, 1.28), 3.62, 3.84], ['Cappellino', 'cappellino', sopra(5, 1.98), 3.62, 3.84],
     ['Scegli il tuo adesivo', 'adesivi', S.clone().setY(S.y + 0.02), 3.97, 4.1],
   ]
@@ -187,12 +159,14 @@ function quadro(ora) {
   if (!libero) { const k = Math.exp(-dt * 6); giro.x = Math.atan2(Math.sin(giro.x), Math.cos(giro.x)) * k; giro.y *= k; giro.vx = 0 }
   if (!libero) versoCampo = false
   const meta = versoCampo ? 1 : 0
-  if (inCampo !== meta) { inCampo = clamp(inCampo + Math.sign(meta - inCampo) * dt / (libero ? 2.6 : 0.5), 0, 1); giro.x = Math.atan2(Math.sin(giro.x), Math.cos(giro.x)) * Math.exp(-dt * 4); giro.y *= Math.exp(-dt * 4); giro.vx = 0 }
-  const fila = camera(T), daCampo = morbido(inCampo) || gobba(T, -0.8, -0.57, -0.4, -0.2)
-  stadio.zoom(lerp(1, inCampo > 0 ? 0.72 : stretto() ? 0.62 : 0.52, daCampo))
-  stadio.coreo.aggiorna(dt, (T > -0.72 && T < -0.3) || inCampo > 0.6)
-  barra.classList.toggle('visibile', (T > -0.62 && T < -0.36) || inCampo > 0.85); barra.classList.toggle('alta', inCampo > 0)
+  if (inCampo !== meta) { inCampo = clamp(inCampo + Math.sign(meta - inCampo) * passato / (libero ? 2.6 : 0.5), 0, 1); giro.x = Math.atan2(Math.sin(giro.x), Math.cos(giro.x)) * Math.exp(-dt * 4); giro.y *= Math.exp(-dt * 4); giro.vx = 0 }
+  const fila = camera(T), daCampo = morbido(inCampo)
+  stadio.zoom(lerp(1, 0.72, daCampo))
+  stadio.coreo.aggiorna(dt, inCampo > 0.6)
+  barra.classList.toggle('visibile', inCampo > 0.85)
   stadio.camera.position.copy(pos); stadio.camera.lookAt(mira)
+  const siGioca = T > 1.75; stadio.partita.gruppo.visible = siGioca
+  if (siGioca) { stadio.partita.aggiorna(dt, versoCampo || inCampo > 0.5 ? evita : null); stadio.partita.disegna(pos) }
   if (numero.textContent !== String(fila)) numero.textContent = fila
   contatore.classList.toggle('arrivato', fila >= 61) // al 61 il numero diventa il logo
 
@@ -206,10 +180,10 @@ function quadro(ora) {
   const sguardo = libero
   guarda.classList.toggle('visibile', sguardo)
   if (!sguardo && versoCampo) cambiaPosto(false)
-  stadio.disegna(tempo, T < -1.2 ? 0.25 : T < 1 ? 0.95 : T < 3.4 ? 0.55 : 1, T > 5.2 ? 1 : 0.4, smoothstep(T, 5.25, 5.95))
+  stadio.disegna(tempo, T < 2.1 ? 0.25 : T < 3.4 ? 0.55 : 1, T > 5.2 ? 1 : 0.4, smoothstep(T, 5.25, 5.95))
   invito(ora)
   segui(innerWidth, stadio.renderer.domElement.clientHeight)
-  cartellino(T > -0.3 && T < 0.25, innerWidth, stadio.renderer.domElement.clientHeight)
+  cartellino(inCampo > 0.97, innerWidth, stadio.renderer.domElement.clientHeight)
 }
 
 // ---------- "Scorri": torna ogni volta che uno resta fermo ----------
@@ -217,18 +191,18 @@ let mosso = performance.now(), dov = -1
 function invito(ora) {
   if (Math.abs(scrollY - dov) > 2 || corsa || trascina || $('#scheda').open) { mosso = ora; dov = scrollY }
   const inizio = scrollY < vh * 0.1, fondo = scrollY > radice.scrollHeight - innerHeight - vh * 0.15
-  scorri.classList.toggle('visibile', !fondo && ora - mosso > (inizio ? 900 : 2600))
+  scorri.classList.toggle('visibile', !fondo && !versoCampo && ora - mosso > (inizio ? 900 : 2600))
   scorri.classList.toggle('inizio', inizio)
-  // se sotto c'e' gia' una barra (coreografie, vista dal campo) ci si mette sopra
-  const sotto = barra.classList.contains('visibile') ? barra : guarda.classList.contains('visibile') ? guarda : null
+  // se sotto c'e' gia' il tasto delle coreografie ci si mette sopra
+  const sotto = guarda.classList.contains('visibile') ? guarda : null
   scorri.style.setProperty('--su', sotto ? `${Math.round(vh - sotto.getBoundingClientRect().top)}px` : '0px')
 }
 
 // ---------- dal 61 al centro del campo e ritorno ----------
 const campo = $('#campo'), dove = $('#dove')
 function cambiaPosto(si) {
-  versoCampo = si
-  campo.textContent = si ? 'Torna al 61' : 'Vista dal campo'
+  versoCampo = si; guarda.classList.toggle('campo', si)
+  campo.textContent = si ? 'Torna al 61' : 'Guarda le coreografie'
   dove.textContent = si ? 'Sei a centrocampo. Trascina per guardarti intorno.' : 'Sei al 61. Trascina per guardarti intorno.'
 }
 campo.addEventListener('click', () => cambiaPosto(!versoCampo))
@@ -265,7 +239,7 @@ $('#sali').addEventListener('click', e => {
   if (!attivo3d) return
   e.preventDefault(); ferma()
   // [tappa, schermate dall'inizio della tappa, secondi per arrivarci]: rallenta dove c'e' da leggere o da toccare
-  const strada = [[0, 1, 3.2], [0, 1.4, 2], [0, 2.1, 2.2], [0, 4.3, 5.5], [0, 6, 11], [0, 7.7, 5], [1, 0, 6], [1, 0.7, 3.2], [1, 1.35, 3.4], [2, 0.1, 5], [2, 1.2, 5], [2, 1.75, 1.8], [2, 2.05, 2.5], [2, 2.7, 3.4]].map(([i, u, d]) => [tappe[i].cima + u * vh, d])
+  const strada = [[0, 1, 3.2], [0, 1.4, 2], [0, 2.1, 2.2], [0, 2.7, 2.6], [0, 2.95, 1.6], [1, 0, 4.4], [2, 0.1, 8], [2, 1.2, 5], [2, 1.75, 1.8], [2, 2.05, 2.5], [2, 2.7, 3.4]].map(([i, u, d]) => [tappe[i].cima + u * vh, d])
   const via = strada.filter(([y]) => y > scrollY + 20); if (!via.length) return
   let da = scrollY, inizio = performance.now()
   const vai = ora => {
@@ -282,12 +256,13 @@ addEventListener('focusin', e => {
 })
 
 // ---------- avvio ----------
-// versione ferma: una sola inquadratura, ridisegnata quando arrivano le immagini
+// versione ferma: una sola inquadratura dal campo verso la curva, ridisegnata quando arrivano le immagini
+function dalCampo() { const g = P.NOI.scalaSotto, b = P.punto(g, 51.5, P.pavimento(51.5) + OCCHI); pos.set(lerp(-4, b[0], 0.28), lerp(10, b[1], 0.28) - 0.92, lerp(50, b[2], 0.28)); guardaVerso(g * RAD * 0.28, lerp(0.096, 0.42, 0.28)) }
 let inCoda = 0
 function fotografa() {
   inCoda = 0
   if (!stadio || attivo3d) return
-  camera(0.35); stadio.camera.position.copy(pos); stadio.camera.lookAt(mira); stadio.disegna(8, 0.8, 0)
+  dalCampo(); stadio.camera.position.copy(pos); stadio.camera.lookAt(mira); stadio.disegna(8, 0.8, 0)
 }
 function adatta() {
   const canvas = $('#stadio')
