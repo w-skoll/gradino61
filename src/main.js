@@ -72,12 +72,19 @@ function camera(t) {
   pos.set(...P.punto(g, r, P.pavimento(r) + OCCHI + passo))
   const c = morbido(inCampo) // 0 seduti al 61, 1 a centrocampo
   if (c > 0) pos.set(lerp(pos.x, CAMPO[0], c), lerp(pos.y, CAMPO[1], c) + Math.sin(c * Math.PI) * 5, lerp(pos.z, CAMPO[2], c))
-  // voltandosi verso l'alto della curva si alza la testa
-  guardaVerso(lerp(g * RAD + gira, 0, c) + giro.x, lerp(alza, 0.06, c) + giro.y + (1 - Math.cos(giro.x)) * 0.36 * (1 - c))
+  guardaVerso(lerp(g * RAD + gira, 0, c), lerp(alza, 0.06, c))
   accosta(viste.sedia, gobba(t, SOSTA.gruppo + 0.06, 4, 4.04, 4.4))
   // finale: si sale all'indietro sopra le teste del gruppo, con tutto lo stadio davanti
   if (t > 5) { const e = morbido(clamp(t - 5, 0, 1)); accosta(viste.finale, e); pos.y += Math.sin(e * Math.PI) * 0.9; mira.y += Math.sin(e * Math.PI) * 0.9 }
   return P.filaDa(r)
+}
+
+// lo sguardo di chi trascina si somma alla direzione del percorso. Voltandosi si segue la pendenza: in su verso la curva, in giu' verso il campo, al contrario nella scalinata interna
+function sguardo() {
+  if (Math.abs(giro.x) + Math.abs(giro.y) < 1e-4) return
+  tmp.copy(mira).sub(pos); const alza = tmp.y / Math.max(0.05, Math.hypot(tmp.x, tmp.z)), dietro = (1 - Math.cos(giro.x)) / 2
+  const f = Math.atan2(-tmp.x, tmp.z) + giro.x, pende = Math.cos(f) * lerp(-0.2, 0.26, smoothstep(T, 1.9, 2.9)) * (1 - inCampo)
+  guardaVerso(f, clamp(lerp(alza, pende, dietro) + giro.y, -2.5, 2.5))
 }
 
 // ---------- cartellino "Noi siamo qui", si vede da centrocampo ----------
@@ -111,9 +118,11 @@ function creaAgganci() {
 }
 function segui(W, H) {
   for (const { b, p, da, a } of agganci) {
-    const vede = T > da && T < a; if (b.hidden === vede) b.hidden = !vede
+    let vede = T > da && T < a
+    if (vede) { tmp.copy(p).project(stadio.camera); vede = tmp.z < 1 && Math.abs(tmp.x) < 1.4 } // non se ci si e' voltati dall'altra parte
+    if (b.hidden === vede) b.hidden = !vede
     if (!vede) continue
-    tmp.copy(p).project(stadio.camera); let x = (tmp.x * 0.5 + 0.5) * W, y = (-tmp.y * 0.5 + 0.5) * H
+    let x = (tmp.x * 0.5 + 0.5) * W, y = (-tmp.y * 0.5 + 0.5) * H
     const w = b.offsetWidth / 2 + 8; x = clamp(x, w, W - w); y = clamp(y, 84, vh - b.offsetHeight / 2 - 12)
     b.style.translate = `${x}px ${y}px`
   }
@@ -154,13 +163,14 @@ function quadro(ora) {
       else if (resa > 0.55) { mediaPrima = media; resa -= 0.14; stadio.qualita(resa) } else basta = true
     } } conta = lenti = somma = 0 }
   const libero = T > 4.97 && T < 5.03
-  document.body.classList.toggle('gira', libero)
   if (!trascina) { giro.x += giro.vx * dt; giro.vx *= Math.exp(-dt * 3) }
-  if (!libero) { const k = Math.exp(-dt * 6); giro.x = Math.atan2(Math.sin(giro.x), Math.cos(giro.x)) * k; giro.y *= k; giro.vx = 0 }
+  // da fermi si guarda dove si vuole, appena si riprende a scorrere lo sguardo torna sulla strada
+  if (!libero && !trascina && (corsa || Math.abs(scrollY - s) > 1.5)) { const k = Math.exp(-passato * 6); giro.x = Math.atan2(Math.sin(giro.x), Math.cos(giro.x)) * k; giro.y *= k; giro.vx = 0 }
   if (!libero && versoCampo) cambiaPosto(false) // chi scorre via da centrocampo torna al 61
   const meta = versoCampo ? 1 : 0
   if (inCampo !== meta) { inCampo = clamp(inCampo + Math.sign(meta - inCampo) * passato / (libero ? 2.6 : 0.5), 0, 1); giro.x = Math.atan2(Math.sin(giro.x), Math.cos(giro.x)) * Math.exp(-dt * 4); giro.y *= Math.exp(-dt * 4); giro.vx = 0 }
-  const fila = camera(T), daCampo = morbido(inCampo)
+  const fila = camera(T); sguardo()
+  const daCampo = morbido(inCampo)
   stadio.zoom(lerp(1, 0.72, daCampo))
   stadio.coreo.aggiorna(dt, inCampo > 0.6)
   barra.classList.toggle('visibile', inCampo > 0.85)
@@ -192,7 +202,7 @@ function invito(ora) {
   if (Math.abs(scrollY - dov) > 2 || corsa || trascina || $('#scheda').open) { mosso = ora; dov = scrollY }
   const inizio = scrollY < vh * 0.1, fondo = scrollY > radice.scrollHeight - innerHeight - vh * 0.15
   scorri.classList.toggle('visibile', !fondo && !versoCampo && ora - mosso > (inizio ? 900 : 2600))
-  scorri.classList.toggle('inizio', inizio)
+  scorri.classList.toggle('inizio', inizio); scorri.classList.toggle('solo', inizio || guarda.classList.contains('visibile'))
   // se sotto c'e' gia' il tasto delle coreografie ci si mette sopra
   const sotto = guarda.classList.contains('visibile') ? guarda : null
   scorri.style.setProperty('--su', sotto ? `${Math.round(vh - sotto.getBoundingClientRect().top)}px` : '0px')
@@ -209,7 +219,7 @@ campo.addEventListener('click', () => cambiaPosto(!versoCampo))
 // ---------- sguardo libero ----------
 let trascina = null
 addEventListener('pointerdown', e => {
-  if (!document.body.classList.contains('gira') || !attivo3d || e.target.closest('a,button,dialog') || e.button) return
+  if (!attivo3d || e.target.closest('a,button,dialog') || e.button) return
   trascina = { x: e.clientX, y: e.clientY, t: performance.now() }; giro.vx = 0
   if (e.pointerType === 'mouse') { e.preventDefault(); document.body.classList.add('trascina') }
 })
@@ -219,13 +229,14 @@ addEventListener('pointermove', e => {
   giro.x -= dx * k; giro.vx = (-dx * k) / Math.max(0.008, (ora - trascina.t) / 1000)
   if (e.pointerType === 'mouse') giro.y = clamp(giro.y + dy * k * 0.6, -0.5, 0.75)
   trascina = { x: e.clientX, y: e.clientY, t: ora }
+  if (Math.abs(giro.x) > 0.25) scorri.classList.add('imparato') // ha capito che si puo' trascinare: il consiglio non serve piu'
 })
 for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => {
   if (trascina && performance.now() - trascina.t > 80) giro.vx = 0
   giro.vx = clamp(giro.vx, -2.5, 2.5); trascina = null; document.body.classList.remove('trascina')
 })
 addEventListener('keydown', e => {
-  if (!attivo3d || !document.body.classList.contains('gira')) return
+  if (!attivo3d || $('#scheda').open) return
   if (e.key === 'ArrowLeft') giro.vx = -1.1
   if (e.key === 'ArrowRight') giro.vx = 1.1
 })

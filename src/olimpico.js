@@ -244,7 +244,7 @@ export function creaOlimpico(canvas, { leggero }) {
   const sopraTesta = r => Math.min(porteY + 0.12, P.pavimentoTunnel(r) + 3.9)
   // superficie da muro a muro, a spicchi per seguire la curva
   const traverso = (ra, ya, ka, rb, yb, kb, va, vb) => { for (let i = 0; i < 6; i++) { const g = N.g0 + ((N.g1 - N.g0) * i) / 6, h = N.g0 + ((N.g1 - N.g0) * (i + 1)) / 6; pannello([[g, ra, ya, ka], [h, ra, ya, ka], [h, rb, yb, kb], [g, rb, yb, kb]], [i / 2, va, (i + 1) / 2, va, (i + 1) / 2, vb, i / 2, vb]) } }
-  const tacche = [82.8, 84.2, 85.2, 86.6, 88, 90, 92, 93.6, 94.8, 96.4, 98, N.fondo]
+  const tacche = [82.8, 84.2, 85.2, 86.6, 88, 90, 92, 93.6, 94.8, 96.4, 98, 99.5, 101.5, N.fondo]
   for (let i = 1; i < tacche.length; i++) {
     const a = tacche[i - 1], b = tacche[i], u = a / 3, v = b / 3
     for (const [g, k] of [[N.g0, 1], [N.g1, 0.85]]) pannello([[g, a, P.pavimentoTunnel(a) - 0.2, k], [g, b, P.pavimentoTunnel(b) - 0.2, k], [g, b, sopraTesta(b), k * 0.7], [g, a, sopraTesta(a), k * 0.7]], [u, 0.12, v, 0.12, v, 1, u, 1])
@@ -256,15 +256,16 @@ export function creaOlimpico(canvas, { leggero }) {
     traverso(r, y - N.alzata, 0.55, r, y, 0.75, 0.3, 0.4); traverso(r, y - N.alzata, 1.25, r + N.pedata, y - N.alzata, 0.9, 0.4, 0.55)
   }
   traverso(94.8, P.pavimentoTunnel(99), 1, N.fondo, P.pavimentoTunnel(99), 1, 0.2, 1)
+  traverso(N.fondo, P.pavimentoTunnel(99), 1, N.fondo, sopraTesta(N.fondo), 0.8, 0.1, 1) // il muro d'ingresso, alle spalle di chi sale
   // cemento gettato fra le tavole, illuminato davvero dai neon e dalla luce che entra in cima
-  const lampade = []; for (const g of [5.45, N.g, 8.75]) for (const r of [87.6, 91, 94.4]) lampade.push([g, r])
+  const lampade = []; for (const g of [5.45, N.g, 8.75]) for (const r of [87.6, 91, 94.4, 99.6]) lampade.push([g, r])
   const luciNeon = { value: lampade.map(([g, r]) => V(P.punto(g, r + 0.65, sopraTesta(r + 0.65) - 0.1))) }, luceBocca = { value: V(P.punto(N.g, 83.2, 16.2)) }
   const galleria = dipinta => {
     const m = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }); m.customProgramCacheKey = () => 'galleria' + dipinta
     m.onBeforeCompile = sh => {
       sh.uniforms.uLuci = luciNeon; sh.uniforms.uBocca = luceBocca
       sh.vertexShader = 'varying vec3 vLuogo;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvLuogo = position;')
-      sh.fragmentShader = `varying vec3 vLuogo; uniform vec3 uLuci[9], uBocca; ${RUMORE}\n` + sh.fragmentShader.replace('#include <color_fragment>', `
+      sh.fragmentShader = `varying vec3 vLuogo; uniform vec3 uLuci[12], uBocca; ${RUMORE}\n` + sh.fragmentShader.replace('#include <color_fragment>', `
         vec3 L = vLuogo, n = normalize(cross(dFdx(L), dFdy(L))); if (dot(n, cameraPosition - L) < 0.) n = -n;
         float r = length(L.xz - vec2(0., ${P.CENTRO.toFixed(3)})), ang = atan(L.x, -(L.z - ${P.CENTRO.toFixed(3)})), dv = distance(L, cameraPosition), presso = 1. - smoothstep(5., 16., dv);
         float su = smoothstep(.5, .8, n.y), volta = smoothstep(.3, .6, -n.y), muro = 1. - max(su, volta);
@@ -284,7 +285,7 @@ export function creaOlimpico(canvas, { leggero }) {
         float passo_ = fract((r - ${N.cima.toFixed(2)})/${N.pedata.toFixed(2)}), dentroScala = step(${N.cima.toFixed(2)}, r)*step(r, ${(N.cima + N.gradini * N.pedata).toFixed(2)});
         c *= 1. - .5*dentroScala*su*smoothstep(.3, 0., passo_); c *= 1. + .35*dentroScala*su*smoothstep(.9, .99, passo_);
         vec3 luce = vec3(.075, .07, .068)*(.7 + .3*n.y);
-        for (int i = 0; i < 9; i++) { vec3 d = uLuci[i] - L; float q = dot(d, d); luce += vec3(1., .85, .64)*(max(0., dot(n, d)/sqrt(q))*.9 + .1)*1.05/(1. + q*.62); }
+        for (int i = 0; i < 12; i++) { vec3 d = uLuci[i] - L; float q = dot(d, d); luce += vec3(1., .85, .64)*(max(0., dot(n, d)/sqrt(q))*.9 + .1)*1.05/(1. + q*.62); }
         vec3 b = uBocca - L; float q = length(b); luce += vec3(1., .9, .76)*(max(0., dot(n, b)/q)*.75 + .25)*exp(-q/4.2)*1.5;
         float lato = min(abs(ang*57.296 - ${N.g0.toFixed(2)}), abs(ang*57.296 - ${N.g1.toFixed(2)}))*1.54; luce *= mix(1., .55 + .45*smoothstep(0., .7, lato), max(su, volta));
         diffuseColor.rgb = c*luce*(.94 + .12*fine_);`)
@@ -300,7 +301,7 @@ export function creaOlimpico(canvas, { leggero }) {
       for (const x of [r, e, e, r]) { const c = new THREE.Color(colore); coloriFascia.push(c.r, c.g, c.b) }
     }
   }
-  for (const [g, v] of [[N.g0, 1], [N.g1, -1]]) { lungo(g, 83, 98, 0.98, 1.16, '#fab906', v); lungo(g, 83, 98, 0.1, 0.98, '#95172e', v); lungo(g, 84.6, 97, 1.0, 1.05, '#e8e2dc', v * 6) }
+  for (const [g, v] of [[N.g0, 1], [N.g1, -1]]) { lungo(g, 83, N.fondo, 0.98, 1.16, '#fab906', v); lungo(g, 83, N.fondo, 0.1, 0.98, '#95172e', v); lungo(g, 84.6, N.fondo, 1.0, 1.05, '#e8e2dc', v * 6) }
   const gf = fascia.geo(); gf.setAttribute('color', new THREE.Float32BufferAttribute(coloriFascia, 3))
   scene.add(new THREE.Mesh(gf, galleria(true)))
   const neon = new Quadri(), plafoni = new Quadri(), listello = (q, g, r, h, l, giu) => { const y = r => sopraTesta(r) - giu; q.add(P.punto(g - l, r, y(r)), P.punto(g + l, r, y(r)), P.punto(g + l, r + h, y(r + h)), P.punto(g - l, r + h, y(r + h))) }
@@ -320,6 +321,19 @@ export function creaOlimpico(canvas, { leggero }) {
     m.position.set(...P.punto(g + verso * 0.02, r, y)); m.rotation.y = -g / 57.296 - verso * Math.PI / 2; m.rotateZ(-verso * 0.515); scene.add(m)
   }
   scritta(N.g0, 92.4, 12.95, 4.2, 0.78, 1, 'CURVA SUD', 160); scritta(N.g1, 91.4, 13.5, 4.6, 0.84, -1, 'SETTORE 19', 150)
+  // porte di ferro da cui si e' entrati, viste da chi si volta
+  const ingresso = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 3.2), new THREE.MeshBasicMaterial({ transparent: true, color: '#a39a90', map: tela(1024, 512, x => {
+    x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#e9ddd0'; x.font = '62px "Russo One"'; x.fillText('INGRESSO CURVA SUD', 512, 40)
+    for (const c of [190, 512, 834]) {
+      x.fillStyle = '#2a2523'; x.fillRect(c - 128, 88, 256, 424)
+      for (const d of [-1, 1]) {
+        const a = d < 0 ? c - 118 : c + 3, l = x.createLinearGradient(0, 98, 0, 512); l.addColorStop(0, '#a01c34'); l.addColorStop(1, '#5d0f1e'); x.fillStyle = l; x.fillRect(a, 98, 115, 414)
+        x.strokeStyle = 'rgba(0,0,0,.35)'; x.lineWidth = 4; x.strokeRect(a + 14, 116, 87, 150); x.strokeRect(a + 14, 340, 87, 150)
+        x.fillStyle = '#c9c2ba'; x.fillRect(a + 6, 296, 103, 13); x.fillStyle = 'rgba(0,0,0,.4)'; x.fillRect(a + 6, 309, 103, 5)
+      }
+    }
+  }) }))
+  ingresso.position.set(...P.punto(N.g, N.fondo - 0.12, P.pavimentoTunnel(99) + 1.6)); ingresso.lookAt(V(P.punto(N.g, 90, P.pavimentoTunnel(99) + 1.6))); scene.add(ingresso)
   // il nostro tondo dipinto sul muro: da qui si scaricano i loghi
   const murale = new THREE.Mesh(new THREE.CircleGeometry(1.02, 48), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.92, color: '#d8cfc8', map: carica('mini/logo-tondo.webp') }))
   const muraleP = V(P.punto(N.g0 + 0.02, 87.7, 15.02)); murale.position.copy(muraleP); murale.rotation.y = -N.g0 / 57.296 - Math.PI / 2; murale.userData.azione = 'loghi'; scene.add(murale); toccabili.push(murale)

@@ -28,8 +28,8 @@ a { color: inherit; }
 /* ---------- Stadio ---------- */
 #stadio { position: fixed; inset: 0; width: 100%; height: 100lvh; opacity: 0; transition: opacity .9s; }
 #stadio.pronto { opacity: 1; }
-.gira { cursor: grab; touch-action: pan-y; }
-.gira.trascina { cursor: grabbing; user-select: none; }
+.sale body { cursor: grab; touch-action: pan-y; }
+.sale body.trascina { cursor: grabbing; user-select: none; }
 
 /* ---------- Testata ---------- */
 .testata {
@@ -130,6 +130,8 @@ h2 { font: 400 clamp(1.7rem, 4.2vw, 3.5rem)/1.04 var(--titoli); letter-spacing: 
   font: 400 1.05rem/1 var(--titoli); text-shadow: 0 1px 2px rgb(20 3 7 / .9), 0 0 14px rgb(20 3 7 / .9); opacity: 0; transition: opacity .35s, translate .35s; pointer-events: none;
 }
 .scorri.visibile { opacity: 1; translate: -50% 0; }
+.scorri small { font: 700 .95rem/1.2 var(--testo); }
+.scorri:is(.solo, .imparato) small { display: none; }
 .scorri svg { overflow: visible; fill: none; stroke: var(--panna); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px 3px rgb(20 3 7 / .9)); }
 .scorri circle { fill: var(--giallo); stroke: none; }
 .scorri .dito { display: none; }
@@ -141,7 +143,7 @@ h2 { font: 400 clamp(1.7rem, 4.2vw, 3.5rem)/1.04 var(--titoli); letter-spacing: 
 @media (pointer: coarse) { .scorri .topo { display: none; } .scorri .dito { display: block; } }
 
 /* ---------- Oggetti da toccare nello stadio ---------- */
-.tocca { cursor: pointer; }
+.sale body.tocca { cursor: pointer; }
 .agganci { position: fixed; inset: 0; z-index: 5; pointer-events: none; }
 .aggancio {
   position: absolute; left: 0; top: 0; transform: translate(-50%, -1.375rem); min-width: 2.75rem; min-height: 2.75rem; padding: 2.35rem .4rem .3rem; border: 0; background: none;
