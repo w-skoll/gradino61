@@ -177,7 +177,7 @@ h2 { font: 400 clamp(1.7rem, 4.2vw, 3.5rem)/1.04 var(--titoli); letter-spacing: 
 #scheda::backdrop { background: rgb(20 3 7 / .72); }
 #scheda h2 { font-size: clamp(1.6rem, 4vw, 2.6rem); padding-right: 6rem; outline: 0; }
 #scheda h3 { font: 400 1.35rem/1.2 var(--titoli); margin-top: 2rem; }
-.chiudi { position: sticky; float: right; top: 0; z-index: 1; min-height: 2.75rem; padding: .3rem 0 .85rem; font-size: 1.1rem; }
+.chiudi { position: sticky; float: right; top: 0; z-index: 1; min-height: 2.75rem; padding: .3rem .6rem .85rem; font-size: 1.1rem; background-color: var(--bordeaux); }
 .linguette { display: flex; gap: 2rem; margin-top: 1rem; }
 .linguette button { --larga: 0; min-height: 2.75rem; padding: .3rem 0 .85rem; }
 .linguette button:hover { color: var(--giallo); }
@@ -187,6 +187,7 @@ h2 { font: 400 clamp(1.7rem, 4.2vw, 3.5rem)/1.04 var(--titoli); letter-spacing: 
 .griglia img { width: 100%; height: 100%; object-fit: contain; transition: rotate .15s; }
 .griglia.adesivi button:hover img { rotate: -4deg; }
 .griglia.loghi img { background: var(--panna); padding: .7rem; }
+.griglia.orizzontali button, .griglia.curva button { grid-template-rows: 5rem auto; }
 .tre { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(.75rem, 2vw, 1.5rem); margin: 1.25rem 0 1rem; }
 .tre button { width: 100%; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; font: 400 1.25rem/1.3 var(--titoli); }
 .tre img { width: 100%; aspect-ratio: 1; object-fit: cover; margin-bottom: .6rem; transition: scale .2s; }

@@ -2,7 +2,6 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import * as P from './pianta.js'
-import { ADESIVI } from './scaricabili.js'
 import { SCALA, vestito, occhi, occhiali } from './persone.js'
 
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z)
@@ -142,14 +141,15 @@ export function creaNostri({ cartella, carica, sporca, tempo, modelli }) {
     const g = foglio(8, 8, (a, b) => { const x = (a - 0.5) * l, y = (b - 0.5) * h, dx = x * Math.cos(ang) - y * Math.sin(ang), dy = x * Math.sin(ang) + y * Math.cos(ang); return scocca(s - dy / LUNGO, w + dx / 0.225, 0.0022 + i * 0.0003) })
     const m = new THREE.Mesh(g, new THREE.MeshPhongMaterial({ map, transparent: true, alphaTest: 0.05, specular: '#666', shininess: 60, side: THREE.DoubleSide, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.2 })); m.renderOrder = i; m.userData.azione = azione; sedia.add(m)
   }
-  const D = Object.fromEntries(ADESIVI.map(a => [a.id, a])), pose = [
-    ['disgrace-mou-silenzio', 0.1, -0.58, -0.12], ['io-ci-saro-giallo', 0.1, 0.02, 0.07], ['disgrace-mou-manette', 0.105, 0.6, 0.16],
-    ['thats-roma', 0.235, -0.55, 0.1], ['disgrace-mou-taylor', 0.245, 0.04, -0.06], ['io-ci-saro-rosso', 0.24, 0.6, -0.1],
-    ['disgrace-taylor', 0.375, -0.6, 0.2], ['disgrace-mou-braccia-incrociate', 0.385, 0, 0.05], ['disgrace-taylor-e-squadra', 0.378, 0.58, -0.18],
-    ['disgrace-mou-arrabbiato', 0.62, -0.58, 0.1], ['thats-roma-prima', 0.625, 0.02, -0.12], ['disgrace-mano', 0.62, 0.6, 0.14], ['disgrace-mano-con-prato', 0.81, -0.56, -0.2],
+  // [id, altezza, lato, inclinazione, larghezza, altezza foglio, immagine se diversa]: pochi adesivi, tanti loghi in stili diversi
+  const pose = [
+    ['logo-curva-sud-giallorosso', 0.09, -0.52, -0.08, 0.15, 0.06], ['disgrace-mou-silenzio', 0.105, 0.06, 0.07], ['logo-orizzontale-nero', 0.095, 0.62, 0.1, 0.15, 0.06],
+    ['io-ci-saro-rosso', 0.235, -0.58, 0.09], ['logo-asr', 0.245, 0.02, -0.06, 0.128, 0.128, 'adesivo-asr'], ['thats-roma', 0.235, 0.6, -0.1],
+    ['disgrace-mou-manette', 0.38, -0.58, 0.14], ['logo-curva-sud-rosso', 0.385, 0.02, 0.05, 0.15, 0.0614], ['logo-curva-sud', 0.385, 0.64, -0.12, 0.15, 0.0696, 'adesivo-curva-sud'],
+    ['logo-orizzontale', 0.61, -0.56, 0.1, 0.15, 0.0696, 'adesivo-orizzontale'], ['logo-tondo', 0.625, 0.04, 0.08, 0.128, 0.128, 'adesivo-tondo'], ['disgrace-mou-taylor', 0.62, 0.62, 0.14],
+    ['logo-asr-bordeaux', 0.8, -0.42, -0.12, 0.135, 0.0955], ['logo-curva-sud-giallo', 0.81, 0.36, 0.08, 0.16, 0.0655],
   ]
-  pose.forEach(([id, s, w, a], i) => D[id] && incolla(s, w, 0.122, 0.122, a, carica(`mini/${id}.webp`), 'adesivo:' + id, i + 1))
-  incolla(0.82, 0.04, 0.122, 0.118, 0.08, carica('mini/logo-tondo-rosso.webp'), 'logo:logo-tondo-rosso', 14); incolla(0.81, 0.6, 0.135, 0.062, -0.12, carica('mini/logo-curva-sud-giallo.webp'), 'logo:logo-curva-sud-giallo', 15)
+  pose.forEach(([id, s, w, a, l = 0.122, h = 0.122, img = id], i) => incolla(s, w, l, h, a, carica(`mini/${img}.webp`), (id.startsWith('logo-') ? 'logo:' : 'adesivo:') + id, i + 1))
   gruppo.add(sedia)
 
   const RAD = Math.PI / 180

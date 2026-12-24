@@ -37,18 +37,6 @@ export const ADESIVI = [
   ]
  },
  {
-  "id": "thats-roma-prima",
-  "titolo": "That's Roma, prima versione",
-  "w": 420,
-  "h": 420,
-  "file": [
-   [
-    "PNG",
-    "scarica/adesivi/thats-roma-prima.png"
-   ]
-  ]
- },
- {
   "id": "disgrace-mou-silenzio",
   "titolo": "Disgrace, silenzio",
   "w": 420,
@@ -159,28 +147,11 @@ export const ADESIVI = [
 ]
 export const LOGHI = [
  {
-  "id": "logo-tondo-rosso",
-  "titolo": "Tondo su rosso",
-  "w": 414,
-  "h": 420,
-  "epoca": "oggi",
-  "file": [
-   [
-    "PNG",
-    "scarica/loghi/gradino61-tondo-rosso.png"
-   ],
-   [
-    "PDF",
-    "scarica/loghi/gradino61-tondo-rosso.pdf"
-   ]
-  ]
- },
- {
   "id": "logo-tondo",
   "titolo": "Tondo",
   "w": 420,
   "h": 420,
-  "epoca": "oggi",
+  "gruppo": "tondi",
   "file": [
    [
     "PNG",
@@ -193,215 +164,11 @@ export const LOGHI = [
   ]
  },
  {
-  "id": "logo-orizzontale",
-  "titolo": "Orizzontale",
-  "w": 420,
-  "h": 169,
-  "epoca": "oggi",
-  "file": [
-   [
-    "PNG",
-    "scarica/loghi/gradino61-orizzontale.png"
-   ],
-   [
-    "PDF",
-    "scarica/loghi/gradino61-orizzontale.pdf"
-   ]
-  ]
- },
- {
-  "id": "logo-asr",
-  "titolo": "Con ASR",
-  "w": 420,
-  "h": 413,
-  "epoca": "oggi",
-  "file": [
-   [
-    "PNG",
-    "scarica/loghi/gradino61-asr.png"
-   ],
-   [
-    "PDF",
-    "scarica/loghi/gradino61-asr.pdf"
-   ]
-  ]
- },
- {
-  "id": "logo-curva-sud",
-  "titolo": "Curva Sud",
-  "w": 420,
-  "h": 165,
-  "epoca": "oggi",
-  "file": [
-   [
-    "PNG",
-    "scarica/loghi/gradino61-curva-sud.png"
-   ],
-   [
-    "PDF",
-    "scarica/loghi/gradino61-curva-sud.pdf"
-   ]
-  ]
- },
- {
-  "id": "logo-curva-sud-giallo",
-  "titolo": "Curva Sud su giallo",
-  "w": 420,
-  "h": 172,
-  "epoca": "oggi",
-  "file": [
-   [
-    "PNG",
-    "scarica/loghi/gradino61-curva-sud-giallo.png"
-   ],
-   [
-    "PDF",
-    "scarica/loghi/gradino61-curva-sud-giallo.pdf"
-   ]
-  ]
- },
- {
-  "id": "logo-curva-sud-rosso",
-  "titolo": "Curva Sud su rosso",
-  "w": 420,
-  "h": 172,
-  "epoca": "oggi",
-  "file": [
-   [
-    "PNG",
-    "scarica/loghi/gradino61-curva-sud-rosso.png"
-   ],
-   [
-    "PDF",
-    "scarica/loghi/gradino61-curva-sud-rosso.pdf"
-   ]
-  ]
- },
- {
-  "id": "logo-asr-giallo",
-  "titolo": "Con ASR su giallo",
-  "w": 420,
-  "h": 297,
-  "epoca": "oggi",
-  "file": [
-   [
-    "PNG",
-    "scarica/loghi/gradino61-asr-giallo.png"
-   ],
-   [
-    "PDF",
-    "scarica/loghi/gradino61-asr-giallo.pdf"
-   ]
-  ]
- },
- {
-  "id": "logo-asr-bordeaux",
-  "titolo": "Tono su tono, bordeaux",
-  "w": 420,
-  "h": 297,
-  "epoca": "oggi",
-  "file": [
-   [
-    "PNG",
-    "scarica/loghi/gradino61-asr-bordeaux.png"
-   ],
-   [
-    "PDF",
-    "scarica/loghi/gradino61-asr-bordeaux.pdf"
-   ]
-  ]
- },
- {
-  "id": "logo-asr-tono-giallo",
-  "titolo": "Tono su tono, giallo",
-  "w": 420,
-  "h": 297,
-  "epoca": "oggi",
-  "file": [
-   [
-    "PNG",
-    "scarica/loghi/gradino61-asr-tono-giallo.png"
-   ],
-   [
-    "PDF",
-    "scarica/loghi/gradino61-asr-tono-giallo.pdf"
-   ]
-  ]
- },
- {
-  "id": "logo-tondo-bordeaux",
-  "titolo": "Tondo su bordeaux",
-  "w": 414,
-  "h": 420,
-  "epoca": "oggi",
-  "file": [
-   [
-    "PNG",
-    "scarica/loghi/gradino61-tondo-bordeaux.png"
-   ],
-   [
-    "PDF",
-    "scarica/loghi/gradino61-tondo-bordeaux.pdf"
-   ]
-  ]
- },
- {
-  "id": "logo-curva-sud-ocra",
-  "titolo": "Curva Sud su ocra",
-  "w": 420,
-  "h": 172,
-  "epoca": "oggi",
-  "file": [
-   [
-    "PNG",
-    "scarica/loghi/gradino61-curva-sud-ocra.png"
-   ],
-   [
-    "PDF",
-    "scarica/loghi/gradino61-curva-sud-ocra.pdf"
-   ]
-  ]
- },
- {
-  "id": "logo-curva-sud-bordeaux",
-  "titolo": "Curva Sud su bordeaux",
-  "w": 420,
-  "h": 172,
-  "epoca": "oggi",
-  "file": [
-   [
-    "PNG",
-    "scarica/loghi/gradino61-curva-sud-bordeaux.png"
-   ],
-   [
-    "PDF",
-    "scarica/loghi/gradino61-curva-sud-bordeaux.pdf"
-   ]
-  ]
- },
- {
-  "id": "logo-orizzontale-lana",
-  "titolo": "Orizzontale, tinte sciarpa",
-  "w": 420,
-  "h": 169,
-  "epoca": "oggi",
-  "file": [
-   [
-    "PNG",
-    "scarica/loghi/gradino61-orizzontale-lana.png"
-   ],
-   [
-    "PDF",
-    "scarica/loghi/gradino61-orizzontale-lana.pdf"
-   ]
-  ]
- },
- {
   "id": "logo-tondo-lana",
   "titolo": "Tondo, tinte sciarpa",
   "w": 420,
   "h": 420,
-  "epoca": "oggi",
+  "gruppo": "tondi",
   "file": [
    [
     "PNG",
@@ -414,11 +181,139 @@ export const LOGHI = [
   ]
  },
  {
+  "id": "logo-asr",
+  "titolo": "Con ASR",
+  "w": 420,
+  "h": 413,
+  "gruppo": "tondi",
+  "file": [
+   [
+    "PNG",
+    "scarica/loghi/gradino61-asr.png"
+   ],
+   [
+    "PDF",
+    "scarica/loghi/gradino61-asr.pdf"
+   ]
+  ]
+ },
+ {
+  "id": "logo-asr-tono-giallo",
+  "titolo": "Tono su tono, giallo",
+  "w": 420,
+  "h": 297,
+  "gruppo": "tondi",
+  "file": [
+   [
+    "PNG",
+    "scarica/loghi/gradino61-asr-tono-giallo.png"
+   ],
+   [
+    "PDF",
+    "scarica/loghi/gradino61-asr-tono-giallo.pdf"
+   ]
+  ]
+ },
+ {
+  "id": "logo-asr-bordeaux",
+  "titolo": "Tono su tono, bordeaux",
+  "w": 420,
+  "h": 297,
+  "gruppo": "tondi",
+  "file": [
+   [
+    "PNG",
+    "scarica/loghi/gradino61-asr-bordeaux.png"
+   ],
+   [
+    "PDF",
+    "scarica/loghi/gradino61-asr-bordeaux.pdf"
+   ]
+  ]
+ },
+ {
+  "id": "logo-orizzontale-nero",
+  "titolo": "Orizzontale su nero",
+  "w": 640,
+  "h": 256,
+  "gruppo": "orizzontali",
+  "file": [
+   [
+    "PNG",
+    "scarica/loghi/gradino61-orizzontale-nero.png"
+   ]
+  ]
+ },
+ {
+  "id": "logo-orizzontale",
+  "titolo": "Orizzontale",
+  "w": 420,
+  "h": 169,
+  "gruppo": "orizzontali",
+  "file": [
+   [
+    "PNG",
+    "scarica/loghi/gradino61-orizzontale.png"
+   ],
+   [
+    "PDF",
+    "scarica/loghi/gradino61-orizzontale.pdf"
+   ]
+  ]
+ },
+ {
+  "id": "logo-orizzontale-lana",
+  "titolo": "Orizzontale, tinte sciarpa",
+  "w": 420,
+  "h": 169,
+  "gruppo": "orizzontali",
+  "file": [
+   [
+    "PNG",
+    "scarica/loghi/gradino61-orizzontale-lana.png"
+   ],
+   [
+    "PDF",
+    "scarica/loghi/gradino61-orizzontale-lana.pdf"
+   ]
+  ]
+ },
+ {
+  "id": "logo-curva-sud-giallorosso",
+  "titolo": "Curva Sud giallorosso",
+  "w": 640,
+  "h": 256,
+  "gruppo": "curva",
+  "file": [
+   [
+    "PNG",
+    "scarica/loghi/gradino61-curva-sud-giallorosso.png"
+   ]
+  ]
+ },
+ {
+  "id": "logo-curva-sud",
+  "titolo": "Curva Sud",
+  "w": 420,
+  "h": 165,
+  "gruppo": "curva",
+  "file": [
+   [
+    "PNG",
+    "scarica/loghi/gradino61-curva-sud.png"
+   ],
+   [
+    "PDF",
+    "scarica/loghi/gradino61-curva-sud.pdf"
+   ]
+  ]
+ },
+ {
   "id": "logo-curva-sud-lana",
   "titolo": "Curva Sud, tinte sciarpa",
   "w": 420,
   "h": 165,
-  "epoca": "oggi",
+  "gruppo": "curva",
   "file": [
    [
     "PNG",
@@ -431,119 +326,70 @@ export const LOGHI = [
   ]
  },
  {
-  "id": "logo-prima-orizzontale",
-  "titolo": "Orizzontale con i puntini",
+  "id": "logo-curva-sud-giallo",
+  "titolo": "Curva Sud su giallo",
   "w": 420,
-  "h": 154,
-  "epoca": "prima",
+  "h": 172,
+  "gruppo": "curva",
   "file": [
    [
     "PNG",
-    "scarica/loghi/gradino61-prima-orizzontale.png"
+    "scarica/loghi/gradino61-curva-sud-giallo.png"
+   ],
+   [
+    "PDF",
+    "scarica/loghi/gradino61-curva-sud-giallo.pdf"
    ]
   ]
  },
  {
-  "id": "logo-prima-tondo",
-  "titolo": "Tondo con i puntini",
+  "id": "logo-curva-sud-ocra",
+  "titolo": "Curva Sud su ocra",
   "w": 420,
-  "h": 407,
-  "epoca": "prima",
+  "h": 172,
+  "gruppo": "curva",
   "file": [
    [
     "PNG",
-    "scarica/loghi/gradino61-prima-tondo.png"
+    "scarica/loghi/gradino61-curva-sud-ocra.png"
+   ],
+   [
+    "PDF",
+    "scarica/loghi/gradino61-curva-sud-ocra.pdf"
    ]
   ]
  },
  {
-  "id": "logo-prima-asr",
-  "titolo": "Con ASR e puntini",
+  "id": "logo-curva-sud-rosso",
+  "titolo": "Curva Sud su rosso",
   "w": 420,
-  "h": 419,
-  "epoca": "prima",
+  "h": 172,
+  "gruppo": "curva",
   "file": [
    [
     "PNG",
-    "scarica/loghi/gradino61-prima-asr.png"
+    "scarica/loghi/gradino61-curva-sud-rosso.png"
+   ],
+   [
+    "PDF",
+    "scarica/loghi/gradino61-curva-sud-rosso.pdf"
    ]
   ]
  },
  {
-  "id": "logo-prima-curva-sud",
-  "titolo": "Curva Sud con i puntini",
+  "id": "logo-curva-sud-bordeaux",
+  "titolo": "Curva Sud su bordeaux",
   "w": 420,
-  "h": 159,
-  "epoca": "prima",
+  "h": 172,
+  "gruppo": "curva",
   "file": [
    [
     "PNG",
-    "scarica/loghi/gradino61-prima-curva-sud.png"
-   ]
-  ]
- },
- {
-  "id": "logo-prima-giallo",
-  "titolo": "Curva Sud, giallo con i puntini",
-  "w": 420,
-  "h": 168,
-  "epoca": "prima",
-  "file": [
+    "scarica/loghi/gradino61-curva-sud-bordeaux.png"
+   ],
    [
-    "PNG",
-    "scarica/loghi/gradino61-prima-giallo.png"
-   ]
-  ]
- },
- {
-  "id": "logo-prima-rosso",
-  "titolo": "Curva Sud, rosso con i puntini",
-  "w": 420,
-  "h": 169,
-  "epoca": "prima",
-  "file": [
-   [
-    "PNG",
-    "scarica/loghi/gradino61-prima-rosso.png"
-   ]
-  ]
- },
- {
-  "id": "logo-quelli-del-1",
-  "titolo": "Quelli del... ASR",
-  "w": 420,
-  "h": 420,
-  "epoca": "prima",
-  "file": [
-   [
-    "PNG",
-    "scarica/loghi/gradino61-quelli-del-1.png"
-   ]
-  ]
- },
- {
-  "id": "logo-quelli-del-2",
-  "titolo": "Quelli del... lupetto chiaro",
-  "w": 420,
-  "h": 420,
-  "epoca": "prima",
-  "file": [
-   [
-    "PNG",
-    "scarica/loghi/gradino61-quelli-del-2.png"
-   ]
-  ]
- },
- {
-  "id": "logo-quelli-del-3",
-  "titolo": "Quelli del... lupetto",
-  "w": 420,
-  "h": 420,
-  "epoca": "prima",
-  "file": [
-   [
-    "PNG",
-    "scarica/loghi/gradino61-quelli-del-3.png"
+    "PDF",
+    "scarica/loghi/gradino61-curva-sud-bordeaux.pdf"
    ]
   ]
  }

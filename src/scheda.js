@@ -16,7 +16,7 @@ export function creaScheda(d) {
     if (!d.open) d.showModal(); h.focus({ preventScroll: true })
   }
   const linguette = quale => el('div', { class: 'linguette' }, ...[['adesivi', 'Adesivi'], ['loghi', 'Loghi']].map(([k, t]) => el('button', { type: 'button', 'aria-pressed': String(k === quale), onclick: () => apri(k) }, t)))
-  const griglia = (lista, tipo) => el('ul', { class: 'griglia ' + tipo }, ...lista.map(a => el('li', {}, el('button', { type: 'button', onclick: () => uno(a, tipo) }, mini(a), el('span', {}, a.titolo)))))
+  const griglia = (lista, tipo) => el('ul', { class: 'griglia ' + tipo }, ...lista.map(a => el('li', {}, el('button', { type: 'button', onclick: () => uno(a, tipo.split(' ')[0]) }, mini(a), el('span', {}, a.titolo)))))
   const uno = (a, tipo) => mostra(a.titolo,
     el('div', { class: tipo === 'loghi' ? 'uno logo' : 'uno' }, mini(a, a.titolo),
       el('div', { class: 'scarica' }, ...a.file.map(([f, u]) => el('a', { class: 'bottone', href: base + u, download: '' }, `Scarica ${f}`)),
@@ -27,7 +27,7 @@ export function creaScheda(d) {
     if (a) return uno(a, k === 'logo' ? 'loghi' : 'adesivi')
     if (k === 'instagram') return void window.open(IG, '_blank', 'noopener')
     if (k === 'adesivi') return mostra('Prendi e attacca', linguette('adesivi'), griglia(ADESIVI, 'adesivi'))
-    if (k === 'loghi') return mostra('I nostri loghi', linguette('loghi'), griglia(LOGHI.filter(l => l.epoca === 'oggi'), 'loghi'), el('h3', {}, 'Le prime versioni'), griglia(LOGHI.filter(l => l.epoca !== 'oggi'), 'loghi'))
+    if (k === 'loghi') return mostra('I nostri loghi', linguette('loghi'), ...[['tondi', 'Tondi'], ['orizzontali', 'Orizzontali'], ['curva', 'Curva Sud']].flatMap(([g, t]) => [el('h3', {}, t), griglia(LOGHI.filter(l => l.gruppo === g), 'loghi ' + g)]))
     if (k === 'materiale') return mostra('Il materiale', el('ul', { class: 'tre' }, ...['sciarpa', 'maglietta', 'cappellino'].map(q => el('li', {}, el('button', { type: 'button', onclick: () => apri(q) }, el('img', { src: `${base}img/${PRODOTTI[q].foto}`, width: 760, height: 760, alt: '' }), el('span', {}, PRODOTTI[q].nome), el('b', {}, PRODOTTI[q].prezzo))))),
       el('p', {}, 'Scrivici in privato cosa vuoi e la taglia.'), el('a', { class: 'bottone', href: IG, target: '_blank', rel: 'noopener' }, 'Ordina su Instagram'))
     const p = PRODOTTI[k]; if (!p) return
