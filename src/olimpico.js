@@ -628,15 +628,16 @@ export async function creaOlimpico(canvas, { leggero }) {
   // ---------- la sciarpata: quando si arriva al 61 il settore alza le sciarpe ----------
   // chi ha le braccia giu' passa alla posa a braccia alzate e la sciarpa sale con le mani, ognuno con un attimo di ritardo diverso
   const alza = { value: 0 }, sciarpe = []; let suPrima = 0
-  const tende = i => { const [g, f] = vicini[i]; return f > 42 && f < 75 && f !== 61 && posaDi(i) !== 2 && !(f > 57 && f < 62 && Math.abs(daScala(g, f)) < 3.6) && (i * 7919) % 100 < 46 }
+  // chi sta intorno a noi non le alza: coprirebbe il campo
+  const tende = i => { const [g, f] = vicini[i]; return f > 42 && f < 75 && f !== 61 && !(f > 50 && metri[i] < 7) && posaDi(i) !== 2 && !(f > 57 && f < 62 && Math.abs(daScala(g, f)) < 3.6) && (i * 7919) % 100 < 46 }
   const cuciSciarpe = elenco => {
     const u = 1 / SCALA, f = (t, h) => new THREE.Vector3((t - 0.5) * 1.34 * u, (1.92 + (h - 0.5) * 0.215 - Math.sin(Math.PI * Math.min(1, Math.max(0, (t - 0.14) / 0.72))) * 0.035 - Math.max(0, Math.abs(t - 0.5) - 0.37) ** 1.5 * 1.1) * u, 0.145 * u)
     const forma = mergeGeometries([foglio(12, 1, f), foglio(12, 1, (t, h) => f(1 - t, h))])
-    // le nostre solo intorno a noi, piu' in la' sciarpe giallorosse qualsiasi
+    // sciarpe giallorosse qualsiasi: quelle del Gradino le alza solo il gruppo (src/nostri.js)
     const lana = f => tela(768, 100, (x, w, h) => { x.fillStyle = '#7b1a2a'; x.fillRect(40, 0, w - 80, h); f(x, w, h); x.strokeStyle = '#e79f12'; x.lineWidth = 3; for (let i = 0; i < 20; i++) for (const s of [0, 1]) { x.beginPath(); x.moveTo(s ? w - 41 : 41, i * 5 + 2); x.lineTo(s ? w - 3 - (i % 3) * 4 : 3 + (i % 3) * 4, i * 5 + 2); x.stroke() } })
     const comuni = [lana((x, w, h) => { x.fillStyle = '#e8a313'; x.fillRect(40, 8, w - 80, 12); x.fillRect(40, h - 20, w - 80, 12); x.font = '62px "Russo One"'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('ROMA', w * 0.27, h / 2 + 3); x.fillText('ROMA', w * 0.73, h / 2 + 3) }), lana((x, w, h) => { x.fillStyle = '#e8a313'; for (let i = 0; i < 6; i++) x.fillRect(40 + (i * 2 + 1) * (w - 80) / 13, 0, (w - 80) / 13, h) })]
-    ;[...nostri.lane, ...comuni].forEach((map, k) => {
-      const lista = elenco.filter((q, i) => (q.noi ? 0 : 2) + (i % 2) === k), g = forma.clone(), m = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ map, alphaTest: 0.4, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.14 }), lista.length)
+    ;comuni.forEach((map, k) => {
+      const lista = elenco.filter((q, i) => i % 2 === k), g = forma.clone(), m = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ map, alphaTest: 0.4, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.14 }), lista.length)
       lista.forEach((q, i) => m.instanceMatrix.array.set(q.m, i * 16)); g.setAttribute('ritardo', new THREE.InstancedBufferAttribute(new Float32Array(lista.map(q => q.r)), 1))
       m.material.onBeforeCompile = sh => {
         Object.assign(sh.uniforms, { uT: tempo, uS: salto, uAlza: alza })
@@ -657,7 +658,7 @@ export async function creaOlimpico(canvas, { leggero }) {
       g.setAttribute('zona', new THREE.BufferAttribute(z, 1)); g.scale(1 / SCALA, 1 / SCALA, 1 / SCALA); for (const n of NOMI) forme['z' + n] = g }
     const quanti = [0, 0, 0], chi = gente.map((e, i) => {
       tmp.position.set(...e.p); tmp.rotation.set(0, e.a, 0); tmp.scale.set(e.s * e.l, e.s, e.s * e.l).multiplyScalar(SCALA); tmp.updateMatrix(); const k = posaDi(i), r = tende(i) ? ((i * 131) % 97) / 97 : -1; quanti[k]++; if (r >= 0 && k !== 1) quanti[1]++
-      return { k, r, noi: vicini[i][1] > 50 && metri[i] < 7, m: tmp.matrix.toArray(), c: new THREE.Color(scegli(ABITI)).toArray(), x: e.p[0], y: e.p[1] + 1, z: e.p[2] }
+      return { k, r, m: tmp.matrix.toArray(), c: new THREE.Color(scegli(ABITI)).toArray(), x: e.p[0], y: e.p[1] + 1, z: e.p[2] }
     })
     const reti = NOMI.map((n, k) => LIVELLI.map(l => { const m = new THREE.InstancedMesh(forme[l + n], stoffa, quanti[k]); m.setColorAt(0, col); m.count = 0; m.frustumCulled = false; m.receiveShadow = l === 'v' || l === 'm'; m.visible = false; scene.add(m); return m }))
     const buie = NOMI.map((n, k) => { const m = soloOmbra(forme['l' + n], quanti[k]); scene.add(m); return m })

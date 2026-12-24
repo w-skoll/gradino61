@@ -188,7 +188,7 @@ export function creaNostri({ cartella, carica, sporca, tempo, modelli, prepara, 
       }
     },
     ombre(si) { for (const f of figure) if (f.ombra) f.ombra.visible = si },
-    gruppo, adesivi, omino, lane: [stoffaA, stoffaB], vicino, occupato, posto, sedia, elenco, persone,
+    gruppo, adesivi, omino, vicino, occupato, posto, sedia, elenco, persone,
     muovi(t) { for (const o of persone) { const u = o.userData; o.position.y = u.y + Math.abs(Math.sin(t * 3 + u.f)) * 0.045 * u.k; o.rotation.z = Math.sin(t * 1.5 + u.f) * 0.03 * u.k } },
   }
 }
