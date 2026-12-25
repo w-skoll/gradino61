@@ -86,18 +86,25 @@ def fascia(P):  # sciarpa tirata su fino al naso
 
 # ---------- mani ----------
 def assi(polso, dir_, palmo): a = dir_ / np.linalg.norm(dir_); c = palmo - (palmo @ a) * a; c /= np.linalg.norm(c); return a, np.cross(a, c), c
-def mano(P, polso, dir_, palmo, chiusa, verso):
+def mano(P, polso, dir_, palmo, chiusa, verso):  # chiusa: True pugno, False rilassata, 2 aperta per il cinque. verso = da che parte sta il pollice
     a, b, c = assi(polso, dir_, palmo); q = np.stack([(P - polso) @ a, (P - polso) @ b * verso, (P - polso) @ c], -1)
-    d = uovo(q, V(.045, 0, 0), V(.045, .038, .0165)); d = smin(d, osso(q, V(-.05, 0, 0), V(.02, 0, 0), .0262, .024), .02)
-    for i, (y, l) in enumerate(((-.0285, .88), (-.0095, 1), (.0095, .95), (.0275, .75))):
-        r = .0088 if i < 3 else .0076; k = V(.078 - abs(i - 1.2) * .004, y, 0)
-        pieghe = ((-.05, .62), (-1.75, 1.0), (-2.9, .7)) if chiusa else ((.3, 1), (.75 + i * .06, .7), (1.15 + i * .08, .55))
-        for ang, m in pieghe:
-            L = .036 * l * m; s = -1 if chiusa else 1; e = k + L * V(np.cos(ang), 0, np.sin(abs(ang))); d = smin(d, osso(q, k, e, r, r * .92), .006); k = e; r *= .94
-    if chiusa: pol = [V(.02, -.03, .008), V(.05, -.038, .03), V(.068, -.012, .044)]
-    else: pol = [V(.012, -.03, .006), V(.045, -.054, .016), V(.075, -.058, .022)]
-    for i in (0, 1): d = smin(d, osso(q, pol[i], pol[i + 1], .012 - i * .002, .0095 - i * .001), .01)
-    return d
+    d = uovo(q, V(.047, .002, -.001), V(.047, .039, .0145)); d = smin(d, osso(q, V(-.06, 0, 0), V(.018, 0, 0), .0255, .023), .022)
+    d = smin(d, uovo(q, V(.028, -.022, .009), V(.03, .017, .0125)), .012); d = smin(d, uovo(q, V(.03, .024, .007), V(.032, .012, .011)), .012)  # i due cuscinetti del palmo
+    for y in (-.0285, -.0095, .0095, .0275): d = smin(d, uovo(q, V(.076, y, -.004), V(.012, .0095, .0105)), .006)  # nocche
+    dita_ = np.full(len(P), 9.); aperta = chiusa == 2
+    for i, (y, l) in enumerate(((-.0285, .9), (-.0095, 1), (.0095, .94), (.0275, .74))):
+        r = .0089 if i < 3 else .0077; k = V(.076 - abs(i - 1.2) * .004, y, 0); largo = (y * 6.5 if aperta else 0)
+        giro = ((-.04, .98), (.07, .66), (.14 + i * .03, .52)) if aperta else ((-.05, .8), (1.72, .86), (2.95, .6)) if chiusa else ((.3, 1), (.75 + i * .06, .7), (1.15 + i * .08, .55))
+        x = np.full(len(P), 9.)
+        for n, (ang, m) in enumerate(giro):
+            e = k + .043 * l * m * V(np.cos(ang), largo * np.cos(ang), np.sin(ang)); x = smin(x, osso(q, k, e, r, r * .93), .003); k = e; r *= .95
+        d = np.where(q[:, 0] < .083, smin(d, x, .007), d); dita_ = np.minimum(dita_, x)  # fra un dito e l'altro resta il solco
+    if aperta: pol = [V(.016, -.028, .006), V(.046, -.056, .013), V(.071, -.072, .015), V(.088, -.078, .013)]
+    elif chiusa: pol = [V(.016, -.03, .008), V(.046, -.042, .026), V(.064, -.026, .044), V(.066, -.004, .048)]
+    else: pol = [V(.012, -.03, .006), V(.045, -.054, .016), V(.068, -.058, .021), V(.082, -.058, .024)]
+    x = np.full(len(P), 9.)
+    for i in range(3): x = smin(x, osso(q, pol[i], pol[i + 1], .0125 - i * .0014, .0108 - i * .0012), .004)
+    return np.minimum(smin(d, x, .006) if aperta or not chiusa else np.where(q[:, 0] < .05, smin(d, x, .008), np.minimum(d, x)), dita_)
 
 POSE = dict(su=[V(.47, 1.92, .1), V(-.47, 1.92, .1)], pugno=[V(.27, 1.88, .12), V(-.27, .86, .1)], batte=[V(.045, 1.17, .3), V(-.045, 1.17, .3)], giu=[V(.27, .84, .1), V(-.27, .84, .1)], asta=[V(.05, 1.36, .33), V(-.03, 1.08, .31)])
 def braccio(m, s):
@@ -118,8 +125,8 @@ def maglia(P, mani, giacca=False):
     for i, m in enumerate(mani):
         s = 1 if i == 0 else -1; sp, go, m = braccio(m, s); d = smin(d, osso(P, V(s * .06, 1.415, -.015), sp + V(0, .0, 0), .05 + lg, .062 + lg), .05)
         if giacca:
-            t = lambda a, b: ((P - a) @ (b - a)) / ((b - a) @ (b - a)); onde = lambda a, b, n: np.sin(t(a, b) * n + 2 * np.sin(P[:, 0] * 30)) * .0035
-            fine = go + (m - go) * .9; d = smin(d, osso(P, sp, go, .076, .062) + onde(sp, go, 24), .045); d = smin(d, osso(P, go, fine, .062, .05) + onde(go, fine, 30), .03)
+            t = lambda a, b: ((P - a) @ (b - a)) / ((b - a) @ (b - a)); onde = lambda a, b, n: np.sin(t(a, b) * n + 2.6 * np.sin(P[:, 2] * 34 + P[:, 1] * 9)) * np.sin(t(a, b) * 7 + P[:, 0] * 25) * .0042
+            fine = go + (m - go) * .9; d = smin(d, osso(P, sp, go, .068, .055) + onde(sp, go, 24), .045); d = smin(d, osso(P, go, fine, .056, .041) + onde(go, fine, 30), .03); d = smin(d, osso(P, fine - (m - go) * .1, fine, .043, .042), .006)
         else:
             u = (go - sp) / np.linalg.norm(go - sp); L = np.linalg.norm(go - sp); t = (P - sp) @ u
             man = osso(P, sp, go, .072, .073) + np.sin(t * 95 + 3 * np.sin(P[:, 2] * 25)) * .0022; d = smin(d, smax(man, t - L * .72, .008), .045)
@@ -141,7 +148,7 @@ def dita(z, mani, tipo, h):
         s = 1 if i == 0 else -1; sp, go, m = braccio(m, s); u = (m - go) / np.linalg.norm(m - go); polso = m - u * .055
         su = m[1] > 1.4; ch = tipo in ('su', 'asta') or su
         palmo = V(0, 0, 1) if tipo == 'su' else V(-s, 0, 0) if tipo in ('batte', 'giu') or not su else V(0, -.1, 1); dir_ = V(-s * .1, .55, .8) if tipo == 'batte' else V(s * .02, .95, .3) if tipo == 'su' else u
-        z.add(lambda p: mano(p, polso, dir_, palmo, ch, -s if su or tipo == 'batte' else s), polso - .16, polso + .16, h, 'pelle')
+        z.add(lambda p: mano(p, polso, dir_, palmo, ch, s), polso - .17, polso + .19, h, 'pelle', True)
     return z
 def calzoni(P, corti=False):
     d = uovo(P, V(0, .87, -.005), V(.172, .11, .122))
@@ -172,11 +179,21 @@ def sciarpa(P):
     return d + np.sin(P[:, 1] * 60 + P[:, 0] * 22) * .0015
 
 class Pezzo:
-    def __init__(s): s.v, s.n, s.z, s.f, s.k = [], [], [], [], 0
-    def add(s, f, lo, hi, h, zona):
+    def __init__(s, attorno=()): s.v, s.n, s.z, s.f, s.k, s.forme, s.mani = [], [], [], [], 0, list(attorno), None
+    def add(s, f, lo, hi, h, zona, mani=False):
+        if mani and s.mani is None: s.mani = sum(x.size for x in s.f)
+        s.forme.append(f)
         X, N, F = rete(f, lo, hi, h); z = np.full(len(X), ZONE[zona]) if isinstance(zona, str) else zona(X); s.v.append(X); s.n.append(N); s.z.append(z); s.f.append(F + s.k); s.k += len(X); return s
-    def fine(s): return np.concatenate(s.v), np.concatenate(s.n), np.concatenate(s.z), np.concatenate(s.f)
-def confini(mani): m = np.array(mani); return [min(-.3, m[:, 0].min() - .14), .72, -.24], [max(.3, m[:, 0].max() + .14), max(1.56, m[:, 1].max() + .16), max(.24, m[:, 2].max() + .16)]
+    def fine(s):
+        v, n, F = np.concatenate(s.v), np.concatenate(s.n), np.concatenate(s.f); buio = np.zeros(len(v))
+        for d, peso in ((.012, .22), (.035, .3), (.08, .3), (.16, .28)):
+            q = v + n * d; libero = np.full(len(v), 9.)
+            for f in s.forme: libero = np.minimum(libero, f(q))
+            buio += peso * np.clip(1 - libero / d, 0, 1)
+        return v, n, np.concatenate(s.z), F, np.clip(buio, 0, 1), F.size if s.mani is None else s.mani
+def confini(mani):  # il riquadro in cui si scolpisce il busto: ci devono stare anche i gomiti, altrimenti la manica resta bucata
+    g = np.array([braccio(m, 1 if i == 0 else -1)[1] for i, m in enumerate(mani)]); m = np.array(mani); lo, hi = g.min(0) - .1, g.max(0) + .1
+    return [min(-.3, m[:, 0].min() - .14, lo[0]), .72, min(-.24, lo[2])], [max(.3, m[:, 0].max() + .14, hi[0]), max(1.56, m[:, 1].max() + .16, hi[1]), max(.24, m[:, 2].max() + .16, hi[2])]
 def zonaTesta(X):
     y0 = 1.645; x = np.abs(X[:, 0]); lab = (((x / .0245) ** 2 + ((X[:, 1] - y0 + .064) / .0125) ** 2) < 1) & (X[:, 2] > .085); return np.where(lab, ZONE['labbra'], ZONE['pelle'])
 def zonaCanta(X):
@@ -184,10 +201,10 @@ def zonaCanta(X):
 
 def scrivi(nome, pezzi):
     testo, corpo = {}, b''
-    for k, (v, n, z, f) in pezzi.items():
+    for k, (v, n, z, f, buio, mani) in pezzi.items():
         lungo = len(v) > 65535; blocco = np.round(np.clip(v / 2.2, -1, 1) * 32767).astype('<i2').tobytes(); blocco += b'\0' * (-len(blocco) % 4)
         blocco += np.concatenate([np.round(n * 127).astype('i1').astype('u1'), z[:, None].astype('u1')], 1).tobytes(); blocco += f.astype('<u4' if lungo else '<u2').tobytes(); blocco += b'\0' * (-len(blocco) % 4)
-        testo[k] = [len(corpo), len(v), f.size, int(lungo)]; corpo += blocco
+        testo[k] = [len(corpo), len(v), f.size, int(lungo), len(corpo) + len(blocco), int(mani)]; blocco += np.round(buio * 255).astype('u1').tobytes(); blocco += b'\0' * (-len(blocco) % 4); corpo += blocco
     t = json.dumps(testo).encode(); t += b' ' * (-len(t) % 4); open(nome, 'wb').write(np.uint32(len(t)).tobytes() + t + corpo); print(nome, {k: (a[1], a[2] // 3) for k, a in testo.items()}, (len(corpo) >> 10), 'KB', flush=True)
 
 def vicine(nome, q, qt):  # il gruppo al 61, pezzi separati; qt = finezza del volto
@@ -198,7 +215,7 @@ def vicine(nome, q, qt):  # il gruppo al 61, pezzi separati; qt = finezza del vo
     P['calzoni'] = Pezzo().add(calzoni, [-.27, .02, -.2], [.27, 1.0, .2], .0145 * q, 'calzoni').add(scarpe, [-.27, -.02, -.16], [.27, .17, .28], .0085 * q, lambda X: np.where(X[:, 1] < .025, ZONE['suola'], ZONE['scarpe'])).fine()
     P['corti'] = Pezzo().add(lambda p: calzoni(p, True), [-.27, .4, -.2], [.27, 1.0, .2], .0145 * q, 'calzoni').add(gambe, [-.24, .04, -.15], [.24, .72, .15], .012 * q, lambda X: np.where(X[:, 1] < .4, ZONE['sciarpa'], ZONE['pelle'])).add(scarpe, [-.27, -.02, -.16], [.27, .17, .28], .0085 * q, lambda X: np.where(X[:, 1] < .025, ZONE['suola'], ZONE['scarpe'])).fine()
     for k, m in POSE.items():
-        lo, hi = confini(m); P[k] = Pezzo().add(lambda p: maglia(p, m), lo, hi, .0125 * q, 'maglia').add(lambda p: nude(p, m), lo, hi, .0125 * q, 'pelle'); dita(P[k], m, k, .0044 * min(q, 1.7)); P[k] = P[k].fine()
+        lo, hi = confini(m); P[k] = Pezzo().add(lambda p: maglia(p, m), lo, hi, .0125 * q, 'maglia').add(lambda p: nude(p, m), lo, hi, .0125 * q, 'pelle'); dita(P[k], m, k, .0036 * min(q, 2) / 1.7); P[k] = P[k].fine()
     scrivi(nome, P)
 def folla(nome, liv, fine):  # chi sta intorno: una figura intera per posa, a due distanze
     P = {}
@@ -209,18 +226,21 @@ def folla(nome, liv, fine):  # chi sta intorno: una figura intera per posa, a du
             z = Pezzo(); [z.add(*a) for a in parti]
             for i, c in enumerate(m):  # chi ha le braccia basse tiene le mani in tasca
                 if c[1] < 1.2: continue
-                s = 1 if i == 0 else -1; _, go, _ = braccio(c, s); u = (c - go) / np.linalg.norm(c - go); z.add(lambda p: mano(p, c - u * .055, u, V(-s, 0, .2), c[1] > 1.4, s), c - .13, c + .13, h * .42, 'pelle')
+                s = 1 if i == 0 else -1; _, go, _ = braccio(c, s); u = (c - go) / np.linalg.norm(c - go); z.add(lambda p: mano(p, c - u * .055, u, V(-s, 0, .2), c[1] > 1.4, s), c - .15, c + .15, {'v': .0056, 'm': .0115}.get(sigla, h * .42), 'pelle', True)
             P[sigla + k] = z.fine()
     # chi ti passa accanto: corpo fine, la testa arriva da gruppo.bin. 'cinque' tiene la mano aperta verso chi sale
     h = fine
     for k in ('giu', 'su', 'pugno', 'cinque'):
         m = [V(.285, 1.87, .12), V(-.285, 1.87, .12)] if k == 'su' else [V(.15, .97, .135), V(-.15, .97, .135)] if k == 'giu' else [V(.27, 1.95, .1), V(-.15, .97, .135)] if k == 'pugno' else [V(.33, 1.4, .44), V(-.15, .97, .135)]; lo, hi = confini(m)
-        z = Pezzo().add(lambda p: maglia(p, m, True), lo, hi, h, 'maglia').add(calzoni, [-.3, 0, -.24], [.3, 1, .24], h * 1.2, 'calzoni').add(scarpe, [-.3, -.05, -.2], [.3, .2, .32], h * .8, lambda X: np.where(X[:, 1] < .025, ZONE['suola'], ZONE['scarpe'])).add(sciarpa, [-.2, .9, -.2], [.2, 1.6, .28], h * .75, 'sciarpa')
+        z = Pezzo([lambda p: testa(p, False)]).add(lambda p: maglia(p, m, True), lo, hi, h, 'maglia').add(calzoni, [-.3, 0, -.24], [.3, 1, .24], h * 1.2, 'calzoni').add(scarpe, [-.3, -.05, -.2], [.3, .2, .32], h * .8, lambda X: np.where(X[:, 1] < .025, ZONE['suola'], ZONE['scarpe'])).add(sciarpa, [-.2, .9, -.2], [.2, 1.6, .28], h * .75, 'sciarpa')
         for i, c in enumerate(m):
             if c[1] < 1.2: continue
             s = 1 if i == 0 else -1; _, go, c = braccio(c, s); u = (c - go) / np.linalg.norm(c - go); polso = c - u * .055; aperta = k == 'cinque'
-            z.add(lambda p: mano(p, polso, V(.05, .95, .12) if aperta else u, V(-.15, -.1, 1) if aperta else V(-s, 0, .2), not aperta, -s if aperta else s), c - .17, c + .17, h * .42, 'pelle')
+            z.add(lambda p: mano(p, polso, V(.05, .95, .12) if aperta else u, V(-.15, -.1, 1) if aperta else V(-s, 0, .2), 2 if aperta else True, s), c - .18, c + .2, .0036 * h / .0165, 'pelle', True)
         P['p' + k] = z.fine()
+    # il braccio di chi sale: dritto, mano destra con il palmo verso +z. Lo muove src/cinque.js
+    cs, pc = V(.3, .55, 0), V(.3, 1.1, 0); manica = lambda p: smin(osso(p, cs, pc, .062, .043) + np.sin(p[:, 1] * 62 + 2.4 * np.sin(p[:, 0] * 40) + 1.6 * np.sin(p[:, 2] * 45)) * .0026 * scala(p[:, 1], .6, .75), osso(p, pc - V(0, .035, 0), pc, .0435, .0425), .004)
+    P['mio'] = Pezzo().add(lambda p: smax(manica(p), p[:, 1] - 1.112, .008), [.2, .5, -.1], [.4, 1.16, .1], h * .45, 'maglia').add(lambda p: mano(p, V(.3, 1.14, 0), V(0, 1, .06), V(0, 0, 1), 2, -1), [.17, 1.06, -.09], [.43, 1.36, .11], .0028 * h / .0165, 'pelle', True).fine()
     P['berretto'] = Pezzo().add(berretto, [-.13, 1.62, -.16], [.13, 1.84, .14], h * .55, 'capelli').fine(); P['ciuffo'] = Pezzo().add(ciuffo, [-.13, 1.52, -.17], [.13, 1.84, .14], h * .5, 'capelli').fine()
     scrivi(nome, P)
 def giocatori(nome, liv):  # chi gioca: braccia larghe e gambe dritte, a muoverle ci pensa src/giocatori.js
@@ -229,7 +249,7 @@ def giocatori(nome, liv):  # chi gioca: braccia larghe e gambe dritte, a muoverl
         z = Pezzo().add(lambda p: maglia(p, m), lo, hi, h, 'maglia').add(lambda p: nude(p, m), lo, hi, h, 'pelle').add(lambda p: testa(p, False) - .001, [-.14, 1.42, -.17], [.14, 1.8, .17], h * .62, 'pelle').add(capelli, [-.14, 1.48, -.17], [.14, 1.84, .16], h * .75, 'capelli')
         z.add(lambda p: calzoni(p, True), [-.29, .4, -.22], [.29, 1.0, .22], h, 'calzoni').add(gambe, [-.26, .02, -.18], [.26, .74, .18], h * .85, lambda X: np.where(X[:, 1] < .42, ZONE['sciarpa'], ZONE['pelle'])).add(scarpe, [-.3, -.05, -.2], [.3, .2, .32], h * .8, suole)
         for i, c in enumerate(m):
-            s = 1 if i == 0 else -1; _, go, c = braccio(c, s); u = (c - go) / np.linalg.norm(c - go); z.add(lambda p: mano(p, c - u * .055, u, V(-s, 0, .2), False, s), c - .15, c + .15, h * .5, 'pelle')
+            s = 1 if i == 0 else -1; _, go, c = braccio(c, s); u = (c - go) / np.linalg.norm(c - go); z.add(lambda p: mano(p, c - u * .055, u, V(-s, 0, .2), False, s), c - .15, c + .15, h * .5, 'pelle', True)
         P[k] = z.fine()
     scrivi(nome, P)
 D = 'strumenti/grezzi/' # poi: node strumenti/snellisci.mjs

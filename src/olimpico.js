@@ -3,9 +3,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import * as P from './pianta.js'
 import { GRUPPI } from './gruppi.js'
 import { creaNostri, seggiolino, foglio } from './nostri.js'
-import { manca } from './partita.js'
 import { creaCoreografie } from './coreografie.js'
 import { creaGiocatori } from './giocatori.js'
+import { creaBraccio } from './cinque.js'
 import { creaBagliore } from './bagliore.js'
 import { SCALA, caricaModelli, folla as vestiFolla, soloOmbra, teste, testaDi, specchia, conCarattere } from './persone.js'
 import { RUMORE, uRumore } from './rumore.js'
@@ -60,9 +60,9 @@ export async function creaOlimpico(canvas, { leggero, luce: oraLuce = { giorno: 
   scene.fog = new THREE.FogExp2('#3b1a22', 0.0042)
   const camera = new THREE.PerspectiveCamera(60, 1, 0.12, 600)
   const diffusa = new THREE.HemisphereLight('#c4c0d2', '#5a3632', 1.45); scene.add(diffusa)
-  const fari = new THREE.DirectionalLight('#fff1dc', 2.7); fari.position.set(30, 70, -60); scene.add(fari, fari.target)
+  const fari = new THREE.DirectionalLight('#fff1dc', 2.7); fari.position.set(52, 62, -46); scene.add(fari, fari.target)
   // ombre vere solo intorno a chi guarda: la zona illuminata si sposta con la camera
-  const VERSO = new THREE.Vector3(30, 70, -60).normalize(), RAGGIO = leggero ? 7 : 10, LATO = leggero ? 1024 : 2048
+  const VERSO = new THREE.Vector3(52, 62, -46).normalize(), RAGGIO = leggero ? 7 : 10, LATO = leggero ? 1024 : 2048
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false; fari.castShadow = true; fari.shadow.mapSize.set(LATO, LATO); fari.shadow.bias = -0.0006; fari.shadow.normalBias = 0.025; fari.shadow.radius = 2.5
   Object.assign(fari.shadow.camera, { left: -RAGGIO, right: RAGGIO, top: RAGGIO, bottom: -RAGGIO, near: 1, far: 90 }); fari.shadow.camera.updateProjectionMatrix()
   const centroOmbra = new THREE.Vector3(), guarda = new THREE.Vector3()
@@ -540,32 +540,36 @@ export async function creaOlimpico(canvas, { leggero, luce: oraLuce = { giorno: 
 
   await respiro()
   // ---------- tabelloni ----------
-  // due schermate che si alternano: il motto e la prossima partita, se il calendario risponde
+  // i due sulle curve portano il motto; la prossima partita sta su quello grande di fronte, se il calendario risponde. Poche parole e grandi: devono leggersi da 250 metri
   let gara = null
-  const righeLed = (x, w, h) => { x.fillStyle = 'rgba(0,0,0,.28)'; for (let y = 0; y < h; y += 4) x.fillRect(0, y, w, 1) }
-  const schermate = [(x, w) => {
-    x.fillStyle = '#fff6e6'; x.font = '74px Satisfy'; x.fillText('Se tu ci sarai...', w / 2, 78)
-    x.fillStyle = '#fab906'; x.font = '150px "Russo One"'; x.fillText('IO CI SARÒ!', w / 2, 208)
-  }, (x, w, h) => { // a sinistra le squadre, una sotto l'altra; a destra, sul bordeaux, quando si gioca
-    const D = 672, riga = (t, X, y, font, colore, largo) => { x.fillStyle = colore; x.font = font; const m = x.measureText(t).width; if (m > largo) x.font = font.replace(/(\d+)px/, (_, n) => `${Math.floor(n * largo / m)}px`); x.fillText(t, X, y) }, S = '"Russo One"', E = '"Exo 2"'
-    x.fillStyle = '#7b1022'; x.fillRect(D, 0, w - D, h); x.fillStyle = '#fab906'; x.fillRect(D, 0, 8, h)
-    x.textAlign = 'left'; riga('Prossima partita', 34, 40, `700 38px ${E}`, '#fff6e6', D - 60)
-    for (const [t, y] of [[gara.casa, 118], [gara.fuori, 216]]) riga(t, 32, y, `100px ${S}`, t === 'Roma' ? '#fab906' : '#fff6e6', D - 64)
-    riga([gara.coppa, gara.casa === 'Roma' ? 'in casa' : 'in trasferta'].filter(Boolean).join(', '), 34, 288, `700 36px ${E}`, '#fff6e6', D - 60)
-    x.textAlign = 'center'; const c = (D + 8 + w) / 2, l = w - D - 44
-    riga(gara.giorno, c, 46, `700 42px ${E}`, '#fff6e6', l); riga(gara.data, c, 112, `62px ${S}`, '#fff6e6', l)
-    if (gara.ora) riga(`ore ${gara.ora}`, c, 190, `64px ${S}`, '#fab906', l)
-    riga(manca(gara), c, 278, `700 36px ${E}`, '#fff6e6', l)
-  }]
-  let pagina = 0; const FOGLIO = leggero ? 1 : 1.5
-  const dipingi = (x, w, h) => { x.fillStyle = '#0d0508'; x.fillRect(0, 0, w, h); x.textAlign = 'center'; x.textBaseline = 'middle'; x.save(); x.scale(FOGLIO, FOGLIO); schermate[pagina](x, 1024, 320); x.restore(); righeLed(x, w, h) }
-  const schermo = tela(1024 * FOGLIO, 320 * FOGLIO, dipingi)
-  const volta = p => { if (p === pagina) return; pagina = p; dipingi(schermo.image.getContext('2d'), 1024 * FOGLIO, 320 * FOGLIO); schermo.needsUpdate = true }
+  const BIANCO = '#efe7d8', GIALLO = '#fab906', S1 = '"Russo One"'
+  const testo = (x, t, X, y, alto, largo, colore, font = S1, peso = '') => { x.fillStyle = colore; x.font = `${peso} ${alto}px ${font}`; const m = x.measureText(t).width; if (m > largo) x.font = `${peso} ${Math.floor(alto * largo / m)}px ${font}`; x.fillText(t, X, y) }
+  const cartellone = (w, h, partita) => {
+    const D = Math.round(w * 0.6)
+    const dipingi = x => {
+      x.fillStyle = '#0a0406'; x.fillRect(0, 0, w, h); x.textBaseline = 'middle'; x.textAlign = 'center'
+      if (!gara || !partita) { testo(x, 'Se tu ci sarai...', w / 2, h * 0.24, h * 0.24, w * 0.9, BIANCO, 'Satisfy'); testo(x, 'IO CI SARÒ!', w / 2, h * 0.65, h * 0.5, w * 0.92, GIALLO); return }
+      x.fillStyle = '#7d0f22'; x.fillRect(D, 0, w - D, h); x.fillStyle = GIALLO; x.fillRect(D, 0, h * 0.025, h)
+      // a sinistra le squadre, a destra quando si gioca
+      const c = (D + w) / 2, l = w - D - h * 0.16
+      x.textAlign = 'left'; for (const [t, y] of [[gara.casa, 0.27], [gara.fuori, 0.74]]) testo(x, t.toUpperCase(), h * 0.1, h * y, h * 0.44, D - h * 0.18, t === 'Roma' ? GIALLO : BIANCO)
+      const [g, m] = gara.data.split(' '), giorno = `${gara.giorno.slice(0, 3)} ${g} ${m}`; x.textAlign = 'center'
+      testo(x, giorno, c, h * (gara.ora ? 0.27 : 0.5), h * 0.27, l, BIANCO); if (gara.ora) testo(x, gara.ora, c, h * 0.68, h * 0.46, l, GIALLO)
+    }
+    const map = tela(w, h, dipingi); riscrivi.push(() => { dipingi(map.image.getContext('2d')); map.needsUpdate = true }); return new THREE.MeshBasicMaterial({ map, toneMapped: false, fog: false })
+  }
+  const riscrivi = [], K = leggero ? 0.75 : 1, cassa = new THREE.MeshLambertMaterial({ color: '#77727a' })
   for (const s of [1, -1]) {
     const g = new THREE.Group()
-    const retro = new THREE.Mesh(new THREE.BoxGeometry(24.6, 8, 0.8), new THREE.MeshLambertMaterial({ color: '#77727a' })); retro.position.z = 0.45 * s
-    const lato = new THREE.Mesh(new THREE.PlaneGeometry(24, 7.5), new THREE.MeshBasicMaterial({ map: schermo, toneMapped: false })); if (s > 0) lato.rotation.y = Math.PI
+    const retro = new THREE.Mesh(new THREE.BoxGeometry(24.6, 8, 0.8), cassa); retro.position.z = 0.45 * s
+    const lato = new THREE.Mesh(new THREE.PlaneGeometry(24, 7.5), cartellone(1536 * K, 480 * K, false)); if (s > 0) lato.rotation.y = Math.PI
     g.add(retro, lato); g.position.set(0, 28.6, s * (P.CENTRO + 95)); scene.add(g)
+  }
+  { // quello grande, sopra la copertura della Nord: si vede uscendo dalla scalinata e dal 61
+    const L = 112, H = 29, g = new THREE.Group(), tubo = (x0, y0, z0, x1, y1, z1, r) => { const a = new THREE.Vector3(x0, y0, z0), b = new THREE.Vector3(x1, y1, z1), l = a.distanceTo(b); return new THREE.CylinderGeometry(r, r, l, 6).translate(0, l / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize())).translate(x0, y0, z0) }, pezzi = []
+    for (let i = -5; i <= 5; i++) { const x = i * L / 10.4; pezzi.push(tubo(x, -H / 2 - 4.5, -0.8, x, H / 2, -0.8, 0.35), tubo(x, -H / 2 - 5, -14, x, H * 0.2, -1, 0.3)); if (i < 5) pezzi.push(tubo(x, -H / 2 - 4.5, -0.8, x + L / 10.4, -H / 2, -0.8, 0.2)) }
+    const lato = new THREE.Mesh(new THREE.PlaneGeometry(L, H), cartellone(1984 * K, 512 * K, true)), retro = new THREE.Mesh(new THREE.BoxGeometry(L + 1.6, H + 1.6, 1), cassa); retro.position.z = -0.55
+    g.add(new THREE.Mesh(mergeGeometries(pezzi), cassa), retro, lato); g.position.set(leggero ? 12 : 0, 40.6 + H / 2, -(P.CENTRO + 69)); if (leggero) g.scale.x = g.scale.y = 0.86; scene.add(g) // sul telefono piu' stretto e verso destra: cosi' sta tutto nello schermo dritto
   }
 
   await respiro()
@@ -622,6 +626,8 @@ export async function creaOlimpico(canvas, { leggero, luce: oraLuce = { giorno: 
   }
   const persona = ([g, f]) => ({ p: P.punto(g, P.raggio(f) + 0.33 + caso() * 0.12, P.quota(f)), a: Math.PI - g / 57.296 + (caso() - 0.5) * 0.7, s: 0.93 + caso() * 0.11, l: 0.95 + caso() * 0.25, b: `${f < 20 ? 0 : f < 40 ? 1 : f < 62 ? 2 : 3} ${Math.floor((g + 1) / 10)}` })
   const gente = vicini.map(persona), metri = vicini.map(([g, f]) => Math.abs(daScala(g, f)))
+  // chi da' il cinque: due per lato, sul bordo della nostra scala
+  const danno = new Map(); for (const [f, l] of [[47, 1], [50, -1], [53, 1], [56, -1]]) { let chi = -1, d = 1.7; vicini.forEach(([g, q], i) => { const x = daScala(g, q) * l; if (q === f && x > 0.5 && x < d) { d = x; chi = i } }); if (chi >= 0) { danno.set(chi, l); const [g, q] = vicini[chi], dg = (d - 0.86) * l / P.raggio(q), [x, , z] = gente[chi].p, dz = z - P.CENTRO, c = Math.cos(dg), n = Math.sin(dg); gente[chi].p = [x * c + dz * n, gente[chi].p[1], P.CENTRO + dz * c - x * n] } } // un passo verso la scala
   // chi sale con noi nella scalinata interna
   const salgono = [[5.2, 86.2], [8.9, 87.2], [7.75, 85.7], [5.75, 89.4], [8.4, 90.6], [6.6, 87.4], [5.5, 101.4], [8.8, 102.6], [7, 104.3], [5.3, 105.7], [8.3, 106.9], [7.5, 113], [6.1, 114.6], [9.4, 117], [3.6, 118.5], [7.2, 122], [11.4, 121], [5, 127], [8.6, 131]].map(([g, r]) => ({ p: P.punto(g, r, P.pavimentoTunnel(((o = r > 98 ? N.piano : N.cima) => Math.floor((r - o) / N.pedata + 1) * N.pedata + o - 0.001)())), a: Math.PI - g / 57.296, s: 0.96 + caso() * 0.08, l: 1.05, b: 'dentro' }))
   // ombra di contatto sotto ogni persona, anche dove le ombre vere non arrivano
@@ -631,7 +637,7 @@ export async function creaOlimpico(canvas, { leggero, luce: oraLuce = { giorno: 
   const davanti = ([g, f]) => (f > 51 && f < 62 && Math.abs(daScala(g, f)) < 3.6) || (f > 28 && f < 39 && Math.abs(g - N.g) < 4)
   const posaDi = i => (davanti(vicini[i]) ? 0 : [0, 1, 0, 2, 0][i % 5]), NOMI = ['giu', 'su', 'pugno']
   // ognuno cambia dettaglio con la distanza (v scolpito, m medio, l leggero, z sagoma) e chi e' fuori inquadratura non si disegna
-  const LIVELLI = ['v', 'm', 'l', 'z', 'p'], ACCANTO = (leggero ? 2.2 : 3.6) ** 2 // p = a un passo, con la testa a parte
+  const LIVELLI = ['v', 'm', 'l', 'z', 'p'], ACCANTO = (leggero ? 2.4 : 5) ** 2 // p = a un passo, con la testa a parte
   const occhi = { value: new THREE.Vector3() }
  , ABITI = ['#15161c', '#101014', '#1b1d26', '#24262e', '#2c2f3a', '#1d2536', '#3a3d45', '#5f1524', '#6d1a2a', '#7b1a2a', '#4c4a48', '#8f8a82', '#b9790c']
   let schiera = null
@@ -663,8 +669,6 @@ export async function creaOlimpico(canvas, { leggero, luce: oraLuce = { giorno: 
       m.frustumCulled = false; m.visible = false; scene.add(m); sciarpe.push(m)
     })
   }
-  // chi da' il cinque: due per lato, sul bordo della nostra scala
-  const danno = new Map(); for (const [f, l] of [[47, 1], [50, -1], [54, 1], [57, -1]]) { let chi = -1, d = 1.7; vicini.forEach(([g, q], i) => { const x = daScala(g, q) * l; if (q === f && x > 0.5 && x < d) { d = x; chi = i } }); if (chi >= 0) danno.set(chi, l) }
   Promise.all([mFolla, mGruppo]).then(([forme, gruppo]) => {
     const stoffa = vestiFolla(tempo, salto, 1, { occhi })
     { const g = mergeGeometries([lontano, testina]), n = lontano.attributes.position.count, p = g.attributes.position, z = new Float32Array(p.count); for (let i = 0; i < p.count; i++) z[i] = i >= n ? (p.getY(i) > 1.62 ? 4 : 1) : p.getY(i) < 0.75 ? 2 : 0
@@ -674,7 +678,7 @@ export async function creaOlimpico(canvas, { leggero, luce: oraLuce = { giorno: 
       const c = conCarattere(new THREE.Color(scegli(ABITI)), carattere)
       return { k, r, m: tmp.matrix.toArray(), c, t: testaDi(c[0]), cinque: danno.get(i) || 0, x: e.p[0], y: e.p[1] + 1, z: e.p[2] }
     })
-    const presso = vestiFolla(tempo, salto, 1, { occhi, vicino: true, leggero }), pochi = 40
+    const presso = vestiFolla(tempo, salto, 1, { occhi, vicino: true, leggero }), pochi = leggero ? 40 : 110
     const accanto = (g, mat) => { const m = new THREE.InstancedMesh(g, mat, pochi); m.setColorAt(0, col); m.count = 0; m.frustumCulled = false; m.receiveShadow = true; m.visible = false; scene.add(m); return m }
     const capi = teste(gruppo, forme).map(g => accanto(g, presso)), saluti = [1, -1].map(l => accanto(l > 0 ? forme.pcinque : specchia(forme.pcinque), vestiFolla(tempo, salto, 1, { occhi, vicino: true, cinque: l, leggero })))
     const reti = NOMI.map((n, k) => LIVELLI.map(l => { if (l === 'p') return accanto(forme[l + n], presso); const m = new THREE.InstancedMesh(forme[l + n], stoffa, quanti[k]); m.setColorAt(0, col); m.count = 0; m.frustumCulled = false; m.receiveShadow = l === 'v' || l === 'm'; m.visible = false; scene.add(m); return m }))
@@ -682,11 +686,12 @@ export async function creaOlimpico(canvas, { leggero, luce: oraLuce = { giorno: 
     cuciSciarpe(chi.filter(q => q.r >= 0))
     const penombra = vestiFolla(tempo, salto, 0.3, { occhi })
     salgono.forEach((e, i) => { const m = new THREE.InstancedMesh(forme[(i < 6 ? 'v' : 'm') + NOMI[i % 3 === 1 && i < 11 ? 2 : 0]], penombra, 1); tmp.position.set(...e.p); tmp.rotation.set(0, e.a, 0); tmp.scale.setScalar(e.s * SCALA); tmp.updateMatrix(); m.setMatrixAt(0, tmp.matrix); m.setColorAt(0, col.fromArray(conCarattere(col.set(['#15161c', '#7b1a2a', '#24262e'][i % 3]), (i * 0.37 + 0.11) % 1))); m.frustumCulled = false; m.userData.dentro = true; scene.add(m); interni.push(m) })
-    return prepara(scene).then(() => { schiera = { chi, reti, buie, capi, saluti, per: NOMI.map((_, k) => chi.filter(u => u.k === k)) }; ultima.w = 0; api.sporca() })
+    const braccio = creaBraccio({ scene, forma: forme.mio, persone: chi.filter(u => u.cinque).map(u => ({ m: u.m, lato: -u.cinque })), leggero })
+    return prepara(scene).then(() => { api.braccio = braccio; schiera = { chi, reti, buie, capi, saluti, per: NOMI.map((_, k) => chi.filter(u => u.k === k)) }; ultima.w = 0; api.sporca() })
   }).catch(e => console.warn('modelli della gente non arrivati', e))
   const interni = [], SOGLIE = (leggero ? [2.2, 5, 11] : [3, 7, 16]).map(d => d * d), tronco = new THREE.Frustum(), pv = new THREE.Matrix4(), palla = new THREE.Sphere(new THREE.Vector3(), 1.4)
   const ultima = { p: new THREE.Vector3(), d: new THREE.Vector3(), w: 0 }, sedili = { elenco: [], reti: [] }
-  const vuota = reti => { for (const m of reti) m.count = 0 }, aggiungi = (m, u) => { const i = m.count++; m.instanceMatrix.array.set(u.m, i * 16); if (u.c) m.instanceColor.array.set(u.c, i * 3) }
+  const LIMITE = leggero ? 40 : 110, vuota = reti => { for (const m of reti) m.count = 0 }, aggiungi = (m, u) => { const i = m.count++; m.instanceMatrix.array.set(u.m, i * 16); if (u.c) m.instanceColor.array.set(u.c, i * 3) }
   const spedisci = reti => { for (const m of reti) { m.visible = m.count > 0; if (m.count) for (const a of [m.instanceMatrix, m.instanceColor]) if (a) { a.clearUpdateRanges(); a.addUpdateRange(0, m.count * a.itemSize); a.needsUpdate = true } } }
   let coperto = false // dentro la scalinata interna: dalla bocca si vede solo gente lontana
   const dettaglio = () => { // si rifa' solo quando la camera si e' mossa abbastanza: i margini delle sfere coprono il resto
@@ -707,7 +712,7 @@ export async function creaOlimpico(canvas, { leggero, luce: oraLuce = { giorno: 
       const d = (u.x - x) ** 2 + (u.y - y) ** 2 + (u.z - z) ** 2; if ((u.x - x) ** 2 + (u.z - z) ** 2 < 0.33 && Math.abs(u.y - y) < 1.5) continue // la camera gli passa attraverso
       palla.center.set(u.x, u.y, u.z); palla.radius = 1.4; if (!tronco.intersectsSphere(palla)) continue
       const posa = u.r >= 0 && alza.value > u.r * 0.6 + 0.12 ? 1 : u.k
-      if (!coperto && d < (u.cinque ? 36 : ACCANTO) && capi[u.t].count < 40) { aggiungi(u.cinque && posa === 0 ? saluti[u.cinque > 0 ? 1 : 0] : reti[posa][4], u); aggiungi(capi[u.t], u); continue }
+      if (!coperto && d < (u.cinque ? 36 : ACCANTO) && capi[u.t].count < LIMITE && reti[posa][4].count < LIMITE) { aggiungi(u.cinque && posa === 0 ? saluti[u.cinque > 0 ? 1 : 0] : reti[posa][4], u); aggiungi(capi[u.t], u); continue }
       aggiungi(reti[posa][coperto ? 3 : d < SOGLIE[0] ? 0 : d < SOGLIE[1] ? 1 : d < SOGLIE[2] ? 2 : 3], u)
     }
     for (const r of reti) spedisci(r); spedisci(capi); spedisci(saluti)
@@ -927,7 +932,7 @@ export async function creaOlimpico(canvas, { leggero, luce: oraLuce = { giorno: 
     // k = risoluzione; economia = ombre che si muovono di rado, niente alone e meno gente scolpita
     economia() { SOGLIE.forEach((d, i) => { SOGLIE[i] = d * 0.4 }); ultima.w = 0; stringi = 0.65; ognitanto = 8; bagliore.attivo = false },
     qualita(k) { renderer.setPixelRatio(Math.min(devicePixelRatio, leggero ? 1.5 : 1.75) * k) },
-    alza, gara(g) { gara = g; pagina = -1; api.sporca() }, illumina, cielo, mani: [...danno.keys()].map(i => new THREE.Vector3(...gente[i].p)),
+    alza, gara(g) { gara = g; for (const f of riscrivi) f(); api.sporca() }, illumina, cielo, braccio: null,
     get pronto() { return pronto }, get caldo() { return scaldato === 2 }, dettaglio, ombre, raccogli,
     mostrato: () => visto(), // lo stadio e' sullo schermo: adesso puo' arrivare la gente
     // prima di mostrare lo stadio si preparano i programmi della scheda video, senza bloccare la pagina
@@ -947,7 +952,6 @@ export async function creaOlimpico(canvas, { leggero, luce: oraLuce = { giorno: 
       if (daCaricare.length) renderer.initTexture(daCaricare.shift()); else if (scaldato === 1) { scaldato = 2; scalda() }
       if (alza.value !== suPrima) { suPrima = alza.value; ultima.w = 0 } // le pose cambiano mentre le sciarpe salgono
       for (const m of sciarpe) m.visible = alza.value > 0.02 && !coperto
-      if (gara) volta(t % 14 < 6 ? 0 : 1)
       tempo.value = t; salto.value = foga; occhi.value.copy(camera.position); led.offset.x = Math.floor(t * 40) / 2048
       telefoni.visible = buio > 0.01; telefoni.material.uniforms.uK.value = buio; renderer.toneMappingExposure = (1.15 - (0.62 - 0.22 * cielo.q.giorno) * buio) * (1 + (abbaglio > 0 ? 1.5 : 0.4) * abbaglio); cielo.muovi(camera.position)
       const dl = camera.position.distanceTo(luce.position), dietro = Math.hypot(camera.position.x, camera.position.z - P.CENTRO) > 83

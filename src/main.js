@@ -86,6 +86,8 @@ function camera(t) {
   accosta(viste.sedia, gobba(t, SOSTA.gruppo + 0.06, 4, 4.04, 4.4))
   // finale: si sale all'indietro sopra le teste del gruppo, con tutto lo stadio davanti
   if (t > 5) { const e = morbido(clamp(t - 5, 0, 1)); accosta(viste.finale, e); pos.y += Math.sin(e * Math.PI) * 0.9; mira.y += Math.sin(e * Math.PI) * 0.9 }
+  // telefono in orizzontale: lo sguardo si alza un filo quando si vede il campo, cosi' il menu non copre il tabellone
+  if (innerHeight < 480) mira.y += 1.15 * (gobba(t, 2, 2.25, 2.42, 2.7) + smoothstep(t, 4.5, 5)) * (1 - c)
   return P.filaDa(r)
 }
 
@@ -186,12 +188,20 @@ function sciarpata(dt) {
 
 // ---------- chi sale: passi, occhi che si abituano alla luce, un cinque a chi ti aspetta sulla scala ----------
 let ormaPrima = 0, ultimoPasso = 0, occhi = 0, lato = 0
-const battuti = new Set()
+let battuto = -1, colpo = 0
 function cammina(dt) {
   if (orma !== ormaPrima) { ormaPrima = orma; if (T > 1.005 && T < 3.98 && tempo - ultimoPasso > 0.19) { ultimoPasso = tempo; suono.passo(1 - smoothstep(T, 1.85, 2.05)) } }
   lato += (ondeggia - lato) * Math.min(1, dt * 14)
   if (lato) { tmp.copy(mira).sub(pos).cross(stadio.camera.up).normalize().multiplyScalar(lato * 0.03); pos.add(tmp); mira.add(tmp) }
-  stadio.mani.forEach((p, i) => { const d = (p.x - pos.x) ** 2 + (p.z - pos.z) ** 2; if (d < 1.5 && !battuti.has(i)) { battuti.add(i); suono.cinque() } else if (d > 9) battuti.delete(i) })
+  // il cinque: ci si sporge verso chi aspetta, la mano sale e batte
+  const br = stadio.braccio
+  if (br) {
+    const q = br.cerca(pos), vale = T > 3 && T < 3.98; if (!vale) q.k = 0
+    if (q.k > 0) { tmp.copy(mira).sub(pos).setY(0).cross(stadio.camera.up).normalize().multiplyScalar(q.lato * q.k * (stretto() ? 0.3 : 0.16)); if (Math.cos(giro.x) > 0.6) { pos.add(tmp); mira.add(tmp) } }
+    if (vale && q.tocca && battuto !== q.chi) { battuto = q.chi; colpo = 1; suono.cinque() } else if (q.k < 0.05) battuto = -1
+    colpo *= Math.exp(-dt * 9); if (colpo > 0.01) { pos.y -= colpo * 0.018; mira.y += colpo * 0.09 }
+    br.metti(pos, colpo * (1 - colpo) * 4)
+  }
   const luce = smoothstep(T, 1.6, 1.99); occhi += (luce - occhi) * (1 - Math.exp(-dt * (luce > occhi ? 1.5 : 2.5)))
   return clamp((luce - occhi) * (0.75 + 0.35 * stadio.cielo.q.giorno), -0.6, 0.85)
 }
