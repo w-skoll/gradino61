@@ -3,6 +3,8 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import * as P from './pianta.js'
 import { creaStacca } from './stacca.js'
+import { CHI } from '../strumenti/persone/chi.mjs'
+import { viso } from './veri.js'
 import { SCALA, vestito, occhi, occhiali, soloOmbra, unisci } from './persone.js'
 
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z)
@@ -124,11 +126,11 @@ export function creaNostri({ cartella, carica, sporca, tempo, modelli, prepara, 
 
   // ---------- il gruppo al 61: [metri dalla scala, fila, sciarpa, verso, cappellino (1 dritto, -1 al contrario)] ----------
   const elenco = [
-    [-0.32, 63, 'su', 1, 1], [0.36, 63, 'collo', 1, -1], [0.02, 64, 'su', -1, -1],
+    [-0.32, 63, 'su', 1, 1], [0.36, 63, 'collo', 1, 0], [0.02, 64, 'su', -1, 1],
     [-1, 62, 'su', -1, 1], [-1.62, 62, 'collo', -1, -1], [1.06, 62, 'collo', 1, 1], [1.68, 62, 'su', 1, 0],
-    [-0.98, 61, 'vita', 1, -1], [-1.6, 61, 'su', 1, 0], [1.98, 61, 'vita', -1, 1],
-    [-1.05, 60, 'collo', -1, 1], [-1.7, 60, null, 1, 1], [2.1, 60, 'collo', 1, -1],
-    [1.62, 59, 'vita', 1, -1], [2.75, 62, 'su', -1, 1],
+    [-0.98, 61, 'collo', 1, -1], [-1.6, 61, 'su', 1, 0], [1.98, 61, 'collo', -1, 1],
+    [-1.05, 60, 'collo', -1, 1], [-1.7, 60, null, 1, 1], [2.1, 60, 'collo', 1, 0],
+    [1.62, 59, null, 1, -1], [2.75, 62, 'su', -1, 1],
   ]
   const gruppo = new THREE.Group(), persone = elenco.map(([x, f, sciarpa, verso, cappello], i) => {
     const r = P.raggio(f) + 0.34, g = P.NOI.scalaSopra + (x / r) * 57.296, su = sciarpa === 'su', pugno = !su && i % 3 === 1
@@ -137,6 +139,33 @@ export function creaNostri({ cartella, carica, sporca, tempo, modelli, prepara, 
     o.position.set(...P.punto(g, r, P.quota(f))); o.rotation.y = Math.PI - g / 57.296 + ((i * 37) % 10 - 5) * 0.03; const s = 0.96 + ((i * 13) % 7) * 0.013; o.scale.setScalar(s)
     o.userData = { y: P.quota(f), f: i * 1.7, k: su || pugno ? 1 : 0.35 }; gruppo.add(o); return o
   })
+  // ---------- le persone vere prendono il posto delle figure scolpite appena sono pronte (src/veri.js) ----------
+  const MAGLIE = ['#26262c', '#212126', '#2b2b31'], BORD = '#6e1a30'
+  const FANNO = ['m_idle_breathe_01', 'm_claphands_01', 'm_idle_neutral_01', 'm_idle_breathe_01', 'm_claphands_02', 'm_cheer_03', 'm_idle_neutral_03', 'm_cheer_01', 'm_idle_breathe_01', 'm_cheer_04', 'm_claphands_01', 'm_idle_look_around_01', 'm_cheer_05', 'm_idle_neutral_01', 'm_idle_breathe_01']
+  async function vesti(veri) {
+    // prima chi si incontra per primo salendo
+    for (const i of elenco.map((_, i) => i).sort((a, b) => elenco[a][1] - elenco[b][1])) {
+      const [, , sciarpa, verso] = elenco[i], o = persone[i], f = figure.find(q => q.G === o), maglia = [6, 11].includes(i) ? BORD : MAGLIE[i % 3]
+      const p = await veri.persona(CHI[i].nome, { maglia, maniche: [4, 5].includes(i) ? BORD : maglia, scritte: 1, alza: sciarpa === 'su' ? verso : 0 })
+      if (/clap/.test(FANNO[i])) p.accosta(FANNO[i])
+      p.muovi(FANNO[i], i * 1.7); await prepara(p.G)
+      for (const m of [...o.children]) if (m.material !== mat.nulla) { m.visible = false; o.remove(m) }
+      o.userData.k = 0; o.rotation.z = 0; o.position.y = o.userData.y; o.add(p.G); Object.assign(f, { vera: p, i, corpo: null, ombra: null, minuti: [], in: -1 }); sporca()
+    }
+  }
+  const polso = v3(), dita = v3(), palmo = v3(0, 0, 1), presa = { L: v3(), R: v3() }
+  function anima(f, t, passo) {
+    const { vera: p, i } = f, u = f.G.userData.f, su = f.k || 0; if ((passo + i) % (f.vede === false ? 8 : f.salta)) return // chi e' fuori campo muove solo l'ombra, e piano
+    p.muovi(FANNO[i], t * (0.92 + (i % 4) * 0.05) + i * 1.7); viso(p, t, u, f.tesa ? 0.55 + 0.45 * su : [0.9, 0.5, 0.2][i % 3])
+    if (!p.stesa) return
+    if (su > 0) { // sciarpa tesa: braccia alzate, un'onda leggera a tempo
+      const h = Math.sin(t * 1.5 + u), y = 1.9 * p.alto + Math.sin(t * 3 + u) * 0.018, x = 0.4
+      p.O.base.position.y += Math.abs(Math.sin(t * 3 + u)) * 0.012 * su
+      for (const [l, k] of [['L', 1], ['R', -1]]) { polso.set(k * x + h * 0.045, y + k * h * 0.02 - (1 - su) * 0.25, 0.1); p.braccio(l, polso, dita.set(-k * 0.35, 0.93, 0.1), palmo, su, 0.95, 0.35) }
+      f.G.updateWorldMatrix(true, true); for (const l of ['L', 'R']) f.G.worldToLocal(presa[l].setFromMatrixPosition(p.O[l + '_Finger2'].matrixWorld)); const { L, R } = presa, dx = L.x - R.x
+      p.stesa.position.set((L.x + R.x) / 2, (L.y + R.y) / 2 + 0.01, (L.z + R.z) / 2 + 0.028); p.stesa.rotation.z = Math.atan2(L.y - R.y, dx); p.stesa.scale.set(Math.max(0.2, Math.hypot(dx, L.y - R.y)), 1, 1)
+    }
+  }
   const occupato = (g, f) => elenco.some(([x, q]) => { const r = P.raggio(f), d = ((g - P.NOI.scalaSopra) * r) / 57.296 - x; return q === f ? Math.abs(d) < 0.56 : Math.abs(q - f) === 1 && Math.abs(d) < 0.12 && q < f })
 
   // ---------- il posto 1D con gli adesivi ----------
@@ -164,12 +193,15 @@ export function creaNostri({ cartella, carica, sporca, tempo, modelli, prepara, 
   const avanti = v3(Math.sin(posto.g * RAD), 0, -Math.cos(posto.g * RAD)), scoccaCentro = sedia.position.clone().setY(posto.y + 0.545)
   const vicino = (aspetto, fov) => { const t = Math.tan((fov * RAD) / 2), d = Math.max(0.78, 0.262 / (t * aspetto)); return { occhio: scoccaCentro.clone().addScaledVector(avanti, d * 0.75).add(v3(0, d * 0.66, 0)), mira: scoccaCentro } }
 
-  const LONTANO = leggero ? [2.4, 5.5, 9] : [3, 7, 13]
+  const tronco = new THREE.Frustum(), vista = new THREE.Matrix4(), sfera = new THREE.Sphere(v3(), 1.7)
+  let giri = 0; const LONTANO = leggero ? [2.4, 5.5, 9] : [3, 7, 13]
   return {
     // da vicino tutto il dettaglio, da lontano una figura piu' semplice
     dettaglio(camera, stringi = 1) {
+      tronco.setFromProjectionMatrix(vista.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
       for (const f of figure) {
         const d = f.G.position.distanceTo(camera.position) / stringi, k = d < LONTANO[0] ? 0 : d < LONTANO[1] ? 1 : 2, vede = d < LONTANO[2]
+        if (f.vera) { sfera.center.copy(f.G.position).y += 1.1; f.vede = tronco.intersectsSphere(sfera); f.salta = d < 9 ? 1 : d < 20 ? 2 : 4; for (const m of f.vera.minuti) m.visible = d < 14; f.vera.taglia(d < LONTANO[0] ? 0 : d < 8 ? 1 : 2); continue }
         if (f.corpo && f.livello !== k) { f.livello = k; f.corpo.geometry = f.livelli[k] }
         for (const m of f.minuti) m.visible = vede
       }
@@ -179,16 +211,16 @@ export function creaNostri({ cartella, carica, sporca, tempo, modelli, prepara, 
       let i = 0
       for (const f of figure) {
         if (!f.tesa) continue
-        const r = ((i++ * 3) % 7) / 7 * 0.45, u = clamp((k - r) / 0.55, 0, 1), su = u * u * (3 - 2 * u), alta = su > 0.12 ? 1 : 0
+        const r = ((i++ * 3) % 7) / 7 * 0.45, u = clamp((k - r) / 0.55, 0, 1), su = u * u * (3 - 2 * u), alta = su > (f.vera ? 0.4 : 0.12) ? 1 : 0
         if (f.k !== su) { f.k = su; f.tesa.position.y = (su - 1) * 0.3; f.tesa.scale.x = 0.4 + 0.6 * su }
         if (f.in === alta) continue
-        f.in = alta; f.tesa.visible = !!alta; f.giro.visible = !alta; f.box.position.y = alta ? 0 : -0.46
+        f.in = alta; f.tesa.visible = !!alta; f.giro.visible = !alta; if (f.vera) { f.vera.stesa.visible = !!alta; f.vera.taglia(undefined, alta) } f.box.position.y = alta ? 0 : -0.46
         if (f.corpo && f.pose) { f.livelli = f.pose[alta]; f.corpo.geometry = f.livelli[Math.max(0, f.livello)]; f.ombra.geometry = f.livelli.at(-1) }
         sporca()
       }
     },
-    ombre(si) { for (const f of figure) if (f.ombra) f.ombra.visible = si },
-    gruppo, adesivi, omino, vicino, occupato, posto, sedia, elenco, persone,
-    muovi(t) { for (const o of persone) { const u = o.userData; o.position.y = u.y + Math.abs(Math.sin(t * 3 + u.f)) * 0.045 * u.k; o.rotation.z = Math.sin(t * 1.5 + u.f) * 0.03 * u.k } },
+    ombre(si) { for (const f of figure) if (f.vera) f.vera.ombra.visible = si; else if (f.ombra) f.ombra.visible = si },
+    vesti, figure, gruppo, adesivi, omino, vicino, occupato, posto, sedia, elenco, persone,
+    muovi(t) { giri++; for (const f of figure) if (f.vera) anima(f, t, giri); for (const o of persone) { const u = o.userData; o.position.y = u.y + Math.abs(Math.sin(t * 3 + u.f)) * 0.045 * u.k; o.rotation.z = Math.sin(t * 1.5 + u.f) * 0.03 * u.k } },
   }
 }

@@ -13,7 +13,8 @@ export function creaBraccio({ scene, forma, persone, leggero }) {
   const tutti = persone.map(({ m, lato }) => { const M = new THREE.Matrix4().fromArray(m), p = new THREE.Vector3(0.335 * lato, 1.55, 0.43).divideScalar(SCALA).applyMatrix4(M), n = new THREE.Vector3(0, 0.2, 0.98).transformDirection(M), q = new THREE.Vector3().setFromMatrixPosition(M); return { p, n, r: Math.hypot(q.x, q.z - P.CENTRO) } })
   const gomito = new THREE.Vector3(), punta = new THREE.Vector3(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), M = new THREE.Matrix4(), stato = { k: 0, lato: 0, tocca: false, chi: -1 }
   return {
-    base,
+    base, tutti,
+    vera(m) { m.receiveShadow = true; m.frustumCulled = false; base.remove(mano); base.add(m) }, // la mano fotografata al posto di quella scolpita
     // a che punto e' il gesto: k da 0 a 1, lato = da che parte ci si sporge, tocca = le mani si stanno battendo
     cerca(occhi) {
       const r = Math.hypot(occhi.x, occhi.z - P.CENTRO); stato.k = 0; stato.tocca = false; stato.chi = -1

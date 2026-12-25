@@ -200,7 +200,7 @@ function cammina(dt) {
     if (q.k > 0) { tmp.copy(mira).sub(pos).setY(0).cross(stadio.camera.up).normalize().multiplyScalar(q.lato * q.k * (stretto() ? 0.3 : 0.16)); if (Math.cos(giro.x) > 0.6) { pos.add(tmp); mira.add(tmp) } }
     if (vale && q.tocca && battuto !== q.chi) { battuto = q.chi; colpo = 1; suono.cinque() } else if (q.k < 0.05) battuto = -1
     colpo *= Math.exp(-dt * 9); if (colpo > 0.01) { pos.y -= colpo * 0.018; mira.y += colpo * 0.09 }
-    br.metti(pos, colpo * (1 - colpo) * 4)
+    br.metti(pos, colpo * (1 - colpo) * 4); stadio.colpo = colpo * (1 - colpo) * 4
   }
   const luce = smoothstep(T, 1.6, 1.99); occhi += (luce - occhi) * (1 - Math.exp(-dt * (luce > occhi ? 1.5 : 2.5)))
   return clamp((luce - occhi) * (0.75 + 0.35 * stadio.cielo.q.giorno), -0.6, 0.85)
