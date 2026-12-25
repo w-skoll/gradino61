@@ -66,6 +66,17 @@ def capelli(P):
     d = uovo(p, V(0, y0 + .043, -.018), V(.0865, .099, .106)); taglio = (p[:, 2] - .058) * .72 - (p[:, 1] - y0 - .052) * .9 ; taglio = np.maximum(taglio, -(p[:, 1] - y0 + .052 - np.clip(p[:, 2] + .045, -1, 0) * .5))
     return smax(d, taglio, .012) + rumore(P, 95) * .0016 + rumore(P, 210, 2) * .0007
 
+def ciuffo(P):  # capelli piu' lunghi, spettinati
+    p = P.copy(); p[:, 0] = np.abs(p[:, 0]); y0 = 1.645
+    d = uovo(p, V(0, y0 + .045, -.022), V(.0905, .101, .112)); d = smin(d, uovo(P, V(.012, y0 + .112, .052), V(.062, .026, .042)), .03)
+    taglio = (p[:, 2] - .07) * .72 - (p[:, 1] - y0 - .05) * .9; taglio = np.maximum(taglio, -(p[:, 1] - y0 + .07 - np.clip(p[:, 2] + .045, -1, 0) * .5))
+    return smax(d, taglio, .012) + rumore(P * V(1, .5, .6), 120) * .0034 + rumore(P, 230, 2) * .0012
+def berretto(P):  # berretto di lana con il risvolto
+    y0 = 1.645; d = uovo(P, V(0, y0 + .052, -.014), V(.092, .108, .111)); d = smax(d, (P[:, 2] * .2 - (P[:, 1] - y0 - .038)) * .98, .006)
+    q = P - V(0, y0 + .058, -.012); q[:, 1] -= P[:, 2] * .2 - .004
+    r = np.hypot(q[:, 0] / .0925, q[:, 2] / .1115); o = np.hypot(np.maximum(np.abs((r - 1) * .1) - .0035, 0), np.maximum(np.abs(q[:, 1]) - .021, 0)) - .0045
+    return smin(d, o, .004) + rumore(P, 30, 1) * .0018 * scala(P[:, 1], y0 + .09, y0 + .13)
+
 def fascia(P):  # sciarpa tirata su fino al naso
     p = P.copy(); p[:, 0] = np.abs(p[:, 0])
     d = uovo(p, V(0, 1.595, .028), V(.0805, .102, .092)); d = smin(d, osso(p, V(0, 1.626, .107), V(0, 1.545, .098), .0225, .023), .035); d = smin(d, osso(p, V(0, 1.40, -.014), V(0, 1.55, .0), .092, .08), .04)
@@ -189,7 +200,7 @@ def vicine(nome, q, qt):  # il gruppo al 61, pezzi separati; qt = finezza del vo
     for k, m in POSE.items():
         lo, hi = confini(m); P[k] = Pezzo().add(lambda p: maglia(p, m), lo, hi, .0125 * q, 'maglia').add(lambda p: nude(p, m), lo, hi, .0125 * q, 'pelle'); dita(P[k], m, k, .0044 * min(q, 1.7)); P[k] = P[k].fine()
     scrivi(nome, P)
-def folla(nome, liv):  # chi sta intorno: una figura intera per posa, a due distanze
+def folla(nome, liv, fine):  # chi sta intorno: una figura intera per posa, a due distanze
     P = {}
     for sigla, h in liv:
         for k in ('giu', 'su', 'pugno'):
@@ -200,6 +211,17 @@ def folla(nome, liv):  # chi sta intorno: una figura intera per posa, a due dist
                 if c[1] < 1.2: continue
                 s = 1 if i == 0 else -1; _, go, _ = braccio(c, s); u = (c - go) / np.linalg.norm(c - go); z.add(lambda p: mano(p, c - u * .055, u, V(-s, 0, .2), c[1] > 1.4, s), c - .13, c + .13, h * .42, 'pelle')
             P[sigla + k] = z.fine()
+    # chi ti passa accanto: corpo fine, la testa arriva da gruppo.bin. 'cinque' tiene la mano aperta verso chi sale
+    h = fine
+    for k in ('giu', 'su', 'pugno', 'cinque'):
+        m = [V(.285, 1.87, .12), V(-.285, 1.87, .12)] if k == 'su' else [V(.15, .97, .135), V(-.15, .97, .135)] if k == 'giu' else [V(.27, 1.95, .1), V(-.15, .97, .135)] if k == 'pugno' else [V(.33, 1.4, .44), V(-.15, .97, .135)]; lo, hi = confini(m)
+        z = Pezzo().add(lambda p: maglia(p, m, True), lo, hi, h, 'maglia').add(calzoni, [-.3, 0, -.24], [.3, 1, .24], h * 1.2, 'calzoni').add(scarpe, [-.3, -.05, -.2], [.3, .2, .32], h * .8, lambda X: np.where(X[:, 1] < .025, ZONE['suola'], ZONE['scarpe'])).add(sciarpa, [-.2, .9, -.2], [.2, 1.6, .28], h * .75, 'sciarpa')
+        for i, c in enumerate(m):
+            if c[1] < 1.2: continue
+            s = 1 if i == 0 else -1; _, go, c = braccio(c, s); u = (c - go) / np.linalg.norm(c - go); polso = c - u * .055; aperta = k == 'cinque'
+            z.add(lambda p: mano(p, polso, V(.05, .95, .12) if aperta else u, V(-.15, -.1, 1) if aperta else V(-s, 0, .2), not aperta, -s if aperta else s), c - .17, c + .17, h * .42, 'pelle')
+        P['p' + k] = z.fine()
+    P['berretto'] = Pezzo().add(berretto, [-.13, 1.62, -.16], [.13, 1.84, .14], h * .55, 'capelli').fine(); P['ciuffo'] = Pezzo().add(ciuffo, [-.13, 1.52, -.17], [.13, 1.84, .14], h * .5, 'capelli').fine()
     scrivi(nome, P)
 def giocatori(nome, liv):  # chi gioca: braccia larghe e gambe dritte, a muoverle ci pensa src/giocatori.js
     P = {}; m = [V(.56, .98, .03), V(-.56, .98, .03)]; lo, hi = confini(m); suole = lambda X: np.where(X[:, 1] < .025, ZONE['suola'], ZONE['scarpe'])
@@ -214,6 +236,6 @@ D = 'strumenti/grezzi/' # poi: node strumenti/snellisci.mjs
 cosa = sys.argv[1] if len(sys.argv) > 1 else 'tutto'
 if cosa in ('a', 'tutto'): vicine(D + 'gruppo.bin', 1.7, 1.3)
 if cosa in ('b', 'tutto'): vicine(D + 'gruppo-tel.bin', 2.05, 1.8)
-if cosa in ('c', 'tutto'): folla(D + 'folla.bin', (('v', .036), ('m', .062), ('l', .088)))
-if cosa in ('d', 'tutto'): folla(D + 'folla-tel.bin', (('v', .045), ('m', .068), ('l', .092)))
+if cosa in ('c', 'tutto'): folla(D + 'folla.bin', (('v', .036), ('m', .062), ('l', .088)), .0165)
+if cosa in ('d', 'tutto'): folla(D + 'folla-tel.bin', (('v', .045), ('m', .068), ('l', .092)), .022)
 if cosa in ('e', 'tutto'): giocatori(D + 'giocatori.bin', (('v', .024), ('l', .05)))

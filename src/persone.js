@@ -93,50 +93,134 @@ export function vestito(colori, { barba = 0, petto = null, schiena = null } = {}
   return m
 }
 
-// gente intorno: una sola chiamata per posa, i colori li sceglie la scheda video persona per persona
-export function folla(tempo, salto, scuro = 1) {
+// Teste per chi ti passa accanto: volto scolpito del gruppo, occhi veri e quattro modi di portare i capelli
+export function teste(gruppo, folla) {
+  const g = new THREE.SphereGeometry(0.0118, 12, 8), p = g.attributes.position, n = g.attributes.normal, q = p.count, punti = new Int16Array(q * 8), versi = new Int8Array(q * 8), I = [...g.index.array]
+  ;[1, -1].forEach((l, k) => { for (let i = 0; i < q; i++) { const o = (k * q + i) * 4; punti.set([p.getX(i) + l * 0.032, p.getY(i) + 1.6445, p.getZ(i) + 0.0768].map(x => (x / SCALA) * 32767), o); versi.set([n.getX(i) * 127, n.getY(i) * 127, n.getZ(i) * 127, 9], o) } })
+  const occhi = { grezzo: { punti, versi, indici: [Uint16Array.from([...I, ...I.map(i => i + q)])] } }, prima = f => ({ grezzo: { ...f.grezzo, indici: [f.grezzo.indici[Math.min(1, f.grezzo.indici.length - 1)]] } })
+  const { testa, canta, capelli, fascia } = gruppo, { berretto, ciuffo } = folla
+  return [[testa, capelli], [testa, ciuffo], [canta, berretto], [testa, fascia, berretto]].map(l => unisci([...l.map(f => [prima(f)]), [occhi]]))
+}
+export const specchia = g => { // la stessa persona con l'altra mano
+  const { punti, versi, indici } = g.grezzo, p = punti.slice(), v = versi.slice(); for (let i = 0; i < p.length; i += 4) { p[i] = -p[i]; v[i] = -v[i] }
+  return forma(p, v, indici.map(l => { const r = l.slice(); for (let i = 0; i < r.length; i += 3) { r[i] = l[i + 1]; r[i + 1] = l[i] } return r }))
+}
+// Il carattere di una persona (un numero fra 0 e 1) viaggia nei decimali del rosso della giacca: cosi' scheda video e pagina scelgono le stesse cose
+export const conCarattere = (c, k) => [Math.fround(Math.floor(c.r * 1023) + Math.min(0.998, Math.max(0.002, k))), c.g, c.b]
+export const testaDi = k => { const f = k % 1, h3 = (f * 417.3) % 1, h5 = (f * 23.7) % 1; return Math.floor(h3 * 6) >= 4 ? (h5 < 0.5 ? 3 : 2) : h5 < 0.5 ? 0 : 1 } // chi ha il berretto a volte ha anche la sciarpa sul naso
+
+// gente intorno: una sola chiamata per posa, i colori li sceglie la scheda video persona per persona.
+// vicino = chi sta a un passo: stoffe in rilievo, pelle e capelli. cinque = braccio che si alza quando arrivi
+export function folla(tempo, salto, scuro = 1, { occhi = { value: new THREE.Vector3(0, -99, 0) }, vicino = false, cinque = 0, leggero = false } = {}) {
   const m = new THREE.MeshLambertMaterial()
+  if (vicino) m.defines = { VICINO: 1, ...(cinque && { CINQUE: cinque.toFixed(1) }), ...(leggero && { LEGGERO: 1 }) }
   const v = (...a) => `vec3[${a.length}](${a.map(x => { const c = new THREE.Color(x); return `vec3(${c.r.toFixed(4)},${c.g.toFixed(4)},${c.b.toFixed(4)})` }).join(',')})`
   m.onBeforeCompile = sh => {
-    sh.uniforms.uRumore = uRumore; sh.uniforms.uT = tempo; sh.uniforms.uS = salto; sh.uniforms.uScuro = { value: scuro }
-    sh.vertexShader = `attribute float zona; uniform float uT, uS; varying vec3 vTinta, vDove, vPelo; varying float vPelle, vGiacca, vFase;\n` + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    sh.uniforms.uRumore = uRumore; sh.uniforms.uT = tempo; sh.uniforms.uS = salto; sh.uniforms.uScuro = { value: scuro }; sh.uniforms.uOcchi = occhi
+    sh.vertexShader = `attribute float zona; uniform float uT, uS; uniform vec3 uOcchi; varying vec3 vTinta, vDove, vPelo; varying float vPelle, vGiacca, vFase, vZona;\n` + sh.vertexShader.replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+      vec3 pm = position*${SCALA}; float giraT = 0., colloT = 0., cinqueK = 0., cinqueP = 0.;
       #ifdef USE_INSTANCING
-      vec2 dov = instanceMatrix[3].xz; float fase = fract(sin(dot(dov, vec2(12.98, 78.23)))*43758.5), h2 = fract(fase*91.7), h3 = fract(fase*417.3), h4 = fract(fase*53.1);
+      float fase = .5;
+      #ifdef USE_INSTANCING_COLOR
+      fase = fract(instanceColor.r);
+      #endif
+      // la testa si guarda in giro, e quasi tutti si girano verso chi gli passa accanto
+      vec3 vs = uOcchi - instanceMatrix[3].xyz; float dist = length(vs.xz), verso = atan(dot(vs, instanceMatrix[0].xyz), dot(vs, instanceMatrix[2].xyz));
+      float ozio = sin(uT*(.35 + .3*fase) + fase*50.)*.3 + sin(uT*.83 + fase*91.)*.12, attento = smoothstep(4.2, 2.2, dist)*step(.25, fract(fase*7.7))*smoothstep(2.3, 1.5, abs(verso))*step(abs(vs.y - 1.6), 2.5);
+      giraT = mix(ozio, clamp(verso, -1.05, 1.05), attento);
+      colloT = smoothstep(1.45, 1.57, pm.y)*smoothstep(.2, .15, abs(pm.x));
+      float ag = giraT*colloT, cg = cos(ag), sg = sin(ag); objectNormal.xz = vec2(objectNormal.x*cg + objectNormal.z*sg, objectNormal.z*cg - objectNormal.x*sg);
+      #ifdef CINQUE
+      cinqueK = smoothstep(3.2, 5.2, dist)*1.6 - .55 + .07*sin(uT*5.); cinqueP = smoothstep(.12, .2, pm.x*CINQUE)*smoothstep(-.02, .16, pm.z)*cinqueK; float cc = cos(cinqueP), sc = sin(cinqueP); objectNormal.yz = vec2(objectNormal.y*cc - objectNormal.z*sc, objectNormal.y*sc + objectNormal.z*cc);
+      #endif
+      #endif`).replace('#include <begin_vertex>', `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+      float h2 = fract(fase*91.7), h3 = fract(fase*417.3), h4 = fract(fase*53.1);
       vec3 pantaloni[5] = ${v('#1b2233', '#15161b', '#2b3850', '#3b3a3d', '#1f2430')}; vec3 pelli[4] = ${v('#c99477', '#b98062', '#d6a489', '#9c6a4e')}; vec3 chiome[6] = ${v('#17110e', '#241914', '#3a2a1f', '#0e0d0e', '#5b1522', '#4c4744')}; vec3 lane[4] = ${v('#7b1a2a', '#95172e', '#e09c0a', '#c98a08')}; vec3 suole[3] = ${v('#d8d4cc', '#1b1b1f', '#6d6a66')};
       int z = int(zona + .5); vec3 giacca = vec3(.02);
       #ifdef USE_INSTANCING_COLOR
-      giacca = instanceColor;
+      giacca = vec3(floor(instanceColor.r)/1023., instanceColor.gb);
       #endif
       float righe = step(.5, fract(position.y*${SCALA}*7.));
-      vTinta = z == 0 ? giacca : z == 1 ? pelli[int(h2*4.)] : z == 2 ? pantaloni[int(h3*5.)] : z == 3 ? suole[int(h4*3.)] : z == 4 ? chiome[int(h3*6.)] : h4 < .5 ? mix(lane[0], lane[2], righe) : lane[int(h2*4.)];
+      vTinta = z == 0 ? giacca : z == 1 ? pelli[int(h2*4.)] : z == 2 ? pantaloni[int(h3*5.)] : z == 3 ? suole[int(h4*3.)] : z == 4 ? chiome[int(h3*6.)] : z == 5 ? vec3(.3, .1, .085) : z == 6 ? vec3(.6) : z == 8 ? vec3(.03, .008, .008) : z == 9 ? vec3(.5, .46, .42) : h4 < .5 ? mix(lane[0], lane[2], righe) : lane[int(h2*4.)];
       vPelle = z == 1 ? 1. : 0.; vGiacca = z == 0 ? 1. : 0.; vDove = position*${SCALA}; vFase = fase; vPelo = chiome[int(h3*6.)];
+      vZona = float(z);
+      bool suNaso = z == 7 && pm.y > 1.4; // sciarpa al collo: qualcuno non ce l'ha
+      #ifdef VICINO
+      if (z == 7 && h3 > .55 && length(pm.xz) < .4 && pm.y < 1.6 && int(h3*6.) < 4) transformed = vec3(0., .62, 0.);
+      #else
       if (z == 7 && h3 > .55) transformed = vec3(0., .62, 0.);
+      #endif
+      { float ag = giraT*colloT, cg = cos(ag), sg = sin(ag), zz = transformed.z + .01; transformed.xz = vec2(transformed.x*cg + zz*sg, zz*cg - transformed.x*sg - .01); }
+      #ifdef CINQUE
+      { vec2 sp = vec2(1.365, -.012)/${SCALA}, yz = transformed.yz - sp; float cc = cos(cinqueP), sc = sin(cinqueP); transformed.yz = vec2(yz.x*cc - yz.y*sc, yz.x*sc + yz.y*cc) + sp; }
+      #endif
+      transformed.z += sin(uT*3.4 + fase*6.3)*.05*uS*smoothstep(1.4, 1.95, pm.y)*smoothstep(.14, .22, abs(pm.x)); // braccia alzate che vanno a tempo
       transformed.y += abs(sin(uT*3.4 + fase*.9)) * .075 * uS * step(.25, fase);
       transformed.x += sin(uT*1.3 + fase*6.3) * .014 * smoothstep(.22, .8, position.y);
       #endif`)
-    sh.fragmentShader = `uniform float uScuro; varying vec3 vTinta, vDove, vPelo; varying float vPelle, vGiacca, vFase;\n${RUMORE}\n${VOLTO}\n` + sh.fragmentShader
+    sh.fragmentShader = `uniform float uScuro; varying vec3 vTinta, vDove, vPelo; varying float vPelle, vGiacca, vFase, vZona;\n${RUMORE}\n${VOLTO}
+      #ifdef VICINO
+      float tipoG = 0., lucido = 0.;
+      // quanto sporge la stoffa in quel punto: piumino a bande, giubbotto con le grinze, felpa, jeans, lana, capelli, pelle
+      float rilievo(vec3 q, vec3 s, int z){
+        if (z == 0) {
+          float grinze = nube(s*vec3(13., 7., 13.) + nube(s*6.)*2.)*.9 + nube(s*vec3(34., 15., 34.))*.35;
+          if (tipoG < .24) { float b = fract(q.y/.105 + (nube(s*9.) - .5)*.16); return sqrt(max(0., 1. - pow(abs(b*2. - 1.), 5.)))*.8 + nube(s*vec3(55., 24., 55.))*.55*(1. - b*(1. - b)*3.) + grinze*.75; }
+          if (tipoG < .72) return grinze*1.5 + smoothstep(.835, .825, q.y)*(.5 + .5*sin(atan(q.x, q.z)*110.))*.35;
+          return grinze*1.05 + nube(s*210.)*.14 + smoothstep(.835, .825, q.y)*(.5 + .5*sin(atan(q.x, q.z)*120.))*.4;
+        }
+        if (z == 2) return nube(s*vec3(16., 22., 16.))*1.1*(.5 + smoothstep(.5, .1, q.y)) + sin((q.x + q.y)*1500.)*.03;
+        if (z == 7) return sin(atan(q.x, q.z)*95.)*.22 + nube(s*160.)*.4 + nube(s*22.)*.5;
+        if (z == 4) return vPelo.r > .1 || vPelo.r > vPelo.g*2.6 ? .3*abs(sin(atan(q.x, q.z + .012)*42.)) + nube(s*190.)*.18 : nube(vec3(s.x*330., s.y*60., s.z*70.))*.5 + nube(vec3(s.x*110., s.y*26., s.z*30.))*.5;
+        if (z == 1) return nube(s*300.)*.04;
+        return nube(s*70.)*.2;
+      }
+      #endif\n` + sh.fragmentShader
       .replace('#include <color_fragment>', `
         vec3 q = vDove, s = q + vFase*40.; float dc = length(vViewPosition), vic = 1. - smoothstep(7., 14., dc), larga = nube(s*26.), fine_ = vic > 0. ? mix(.5, nube(s*300.), vic) : .5;
         diffuseColor.rgb = vTinta * mix(.82 + .36*larga, 1., vPelle*.7) * (.93 + .14*fine_);
         if (vPelle > .5 && q.y > 1.5 && dc < 26. && abs(q.x) < .11 && abs(q.z) < .16) { // da lontano il viso e' meno di un puntino
           diffuseColor.rgb = volto(diffuseColor.rgb, q, vPelo, step(.45, fract(vFase*7.3))*.85, fine_, larga);
+          #ifndef VICINO
           vec2 f = vec2(abs(q.x), q.y - 1.645), o = (f - vec2(.032, .0005))/vec2(.0135, .0058); float av = step(.05, q.z), occ = smoothstep(1.15, .85, length(o))*av;
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.55, .52, .49), occ); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.03, .02, .015), smoothstep(.0058, .0044, length(f - vec2(.032, .001)))*occ);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.05, .03, .025), smoothstep(.0022, .0008, abs(f.y - .0065 + 14.*pow(f.x - .032, 2.)))*step(abs(f.x - .032), .015)*av);
           vec2 b = vec2(f.x/.0235, (f.y + .0635)/.0095); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.33, .12, .1), smoothstep(1.1, .8, length(b))*av*.75); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.05, .015, .015), smoothstep(1., .7, length(b*vec2(1.25, 2.2 - 1.2*step(.5, fract(vFase*13.)))))*av);
+          #endif
         }
         if (vGiacca > .5) { // lampo, tasche, fondo elastico, riga sul petto per qualcuno
           float zip = smoothstep(.0055, .003, abs(q.x))*step(.02, q.z)*step(q.y, 1.47), fondo = smoothstep(.83, .825, q.y);
           diffuseColor.rgb *= 1. - .55*zip; diffuseColor.rgb *= 1. - fondo*(.25 + .2*sin(atan(q.x, q.z)*90.));
           float tasca = smoothstep(.004, .002, abs((q.y - 1.0) + (abs(q.x) - .13)*1.4))*step(.07, abs(q.x))*step(abs(q.x), .165)*step(.05, q.z); diffuseColor.rgb *= 1. - .5*tasca;
           if (fract(vFase*31.) > .72) diffuseColor.rgb = mix(diffuseColor.rgb, fract(vFase*31.) > .86 ? vec3(.62, .3, .02) : vec3(.6, .57, .52), smoothstep(.035, .03, abs(q.y - 1.235))*step(abs(q.x), .2)*.85);
-        }`)
+        }
+        #ifdef VICINO
+        int z = int(vZona + .5); tipoG = fract(vFase*17.3);
+        if (z == 9) { // occhio: iride, pupilla, palpebra che fa ombra e un riflesso
+          vec2 e = vec2(abs(q.x) - .032, q.y - 1.6448); float r = length(e); vec3 iride = fract(vFase*5.1) > .75 ? vec3(.1, .13, .12) : vec3(.075, .036, .017);
+          diffuseColor.rgb = mix(vec3(.5, .45, .41), iride, smoothstep(.0062, .0054, r)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.006), smoothstep(.0029, .0022, r)); diffuseColor.rgb *= .45 + .55*smoothstep(.0055, -.002, e.y);
+        }
+        if (z == 2) { float usura = smoothstep(.1, .0, abs(abs(q.x) - .1))*step(0., q.z)*smoothstep(.35, .6, q.y); diffuseColor.rgb *= 1. + .5*usura*step(.45, fract(vFase*9.1)); diffuseColor.rgb *= 1. - .4*smoothstep(.0035, .0015, abs(abs(q.x) - .185)); }
+        if (z == 4) { float ciocche = nube(vec3(s.x*330., s.y*60., s.z*70.)); diffuseColor.rgb *= .62 + .75*ciocche; }
+        if (z == 0) { float alt = rilievo(q, s, 0); diffuseColor.rgb *= tipoG < .24 ? .74 + .2*min(1.3, alt*.8) : .82 + .16*alt; }
+        if (z == 1) { diffuseColor.rgb *= .93 + .14*nube(s*95.); }
+        lucido = z == 0 ? (tipoG < .24 ? .4 : tipoG < .72 ? .28 : .05) : z == 9 ? 2.4 : z == 1 ? .2 : z == 5 ? .5 : z == 4 ? .16 : z == 3 ? .3 : .03;
+        #endif`)
+      .replace('#include <normal_fragment_maps>', `
+        #ifdef VICINO
+        { float alto = rilievo(vDove, vDove + vFase*40., z); vec3 px = dFdx(vViewPosition), py = dFdy(vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1), sm = smoothstep(4.5, 2., dc);
+          vec3 gr = sign(det)*(dFdx(alto)*r1 + dFdy(alto)*r2); normal = normalize(abs(det)*normal - gr*.011*sm); }
+        #endif`)
       .replace('#include <opaque_fragment>', `
         float orlo = pow(1. - abs(dot(normal, normalize(vViewPosition))), 4.);
+        #ifdef VICINO
+        { vec3 vv = normalize(vViewPosition), hh = normalize(vv + directionalLights[0].direction); float sp = pow(max(0., dot(normal, hh)), vZona > 8.5 ? 90. : 22.); outgoingLight += directionalLights[0].color*sp*lucido*.075 + diffuseColor.rgb*vPelle*vec3(.1, .02, .008)*pow(1. - abs(dot(normal, vv)), 2.); }
+        #endif
         outgoingLight = outgoingLight*uScuro + diffuseColor.rgb*vPelle*vec3(.12, .03, .02)*uScuro + orlo*vec3(.30, .12, .05)*smoothstep(.8, 6., dc)*(.4 + .6*clamp(normal.y + .3, 0., 1.));
         #include <opaque_fragment>`)
   }
-  m.customProgramCacheKey = () => 'folla'
+  m.customProgramCacheKey = () => 'folla' + JSON.stringify(m.defines || '')
   return m
 }
 

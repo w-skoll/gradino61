@@ -5,6 +5,7 @@ import { COREOGRAFIE } from './coreografie.js'
 import { creaScheda } from './scheda.js'
 import { creaSuono } from './suono.js'
 import { prossima } from './partita.js'
+import { luceDi, meteo } from './cielo.js'
 
 const $ = s => document.querySelector(s)
 const radice = document.documentElement
@@ -57,10 +58,17 @@ function inquadrature() { // punti in cui la camera si ferma a leggere, dipendon
 const accosta = (v, w) => { if (w > 0) { pos.lerp(v.occhio, w); mira.sub(tmp.copy(pos)).normalize(); mira.lerp(tmp2.copy(v.mira || v.centro).sub(pos).normalize(), w).multiplyScalar(10).add(pos) } }
 const tmp2 = new THREE.Vector3()
 
+// il passo di chi sale: la testa va su a ogni scalino e pende appena da una gamba all'altra
+let ondeggia = 0, orma = 0
+function passo(metri, falcata, su, lato) {
+  const f = (metri * Math.PI) / falcata, k = leggero ? 0.55 : 1; orma = Math.floor(metri / falcata)
+  pos.y += ((1 - Math.cos(2 * f)) / 2) * su * k; ondeggia = Math.sin(f) * lato * k
+}
 function camera(t) {
+  ondeggia = 0
   if (t < 2) {
-    const r = lerp(97.6, 81.9, t - 1), passo = Math.abs(Math.sin(((r - 82) * Math.PI) / 0.6)) * 0.05
-    pos.set(...P.punto(N.g, r, P.pavimentoTunnel(r) + OCCHI + passo))
+    const r = lerp(97.6, 81.9, t - 1)
+    pos.set(...P.punto(N.g, r, P.pavimentoTunnel(r) + OCCHI)); passo(97.6 - r, 0.6, 0.055, 1)
     const m = gobba(t, 1.2, 1.43, 1.52, 1.8) // un'occhiata al nostro tondo dipinto sul muro
     guardaVerso(Math.PI + N.g * RAD + m * (stretto() ? 0.95 : 0.72), lerp(lerp(0.34, -0.02, morbido(clamp((97 - r) / 13.5, 0, 1))), 0.26, m)); return Math.round(lerp(1, 38, t - 1))
   }
@@ -70,8 +78,8 @@ function camera(t) {
     gira = Math.PI * (1 - e); alza = lerp(-0.02 - 0.2 * smoothstep(t, 2.05, 2.4), 0.44, e)
   } else if (t < 4) { r = lerp(RB, r61, t - 3); alza = lerp(0.44, 0.22, gobba(t, 3.45, 3.7, 3.9, 4.1)) }
   else { const e = morbido(clamp(t - 4, 0, 1)); r = r61; g = G2 + (e * 0.98) / r61 / RAD; gira = e * Math.PI; alza = lerp(0.44, -0.3, e) }
-  const passo = t < 3.98 && t > 3 ? Math.abs(Math.sin((r - 50) * Math.PI / 0.7)) * 0.045 : 0
-  pos.set(...P.punto(g, r, P.pavimento(r) + OCCHI + passo))
+  pos.set(...P.punto(g, r, P.pavimento(r) + OCCHI))
+  if (t < 3) passo(30 + Math.abs(g - N.g) * RAD * RB, 0.66, 0.035, 0.9); else if (t < 4) passo(60 + r - RB, 0.68, 0.05 * (1 - smoothstep(t, 3.9, 3.98)), 1 - smoothstep(t, 3.6, 3.76))
   const c = morbido(inCampo) // 0 seduti al 61, 1 a centrocampo
   if (c > 0) pos.set(lerp(pos.x, CAMPO[0], c), lerp(pos.y, CAMPO[1], c) + Math.sin(c * Math.PI) * 5, lerp(pos.z, CAMPO[2], c))
   guardaVerso(lerp(g * RAD + gira, 0, c), lerp(alza, 0.06, c))
@@ -176,6 +184,18 @@ function sciarpata(dt) {
   gruppo = clamp(gruppo + (T > 3.68 && inCampo < 0.6 ? dt / 1.9 : -dt / 1.2), 0, 1); stadio.nostri.alza(gruppo)
 }
 
+// ---------- chi sale: passi, occhi che si abituano alla luce, un cinque a chi ti aspetta sulla scala ----------
+let ormaPrima = 0, ultimoPasso = 0, occhi = 0, lato = 0
+const battuti = new Set()
+function cammina(dt) {
+  if (orma !== ormaPrima) { ormaPrima = orma; if (T > 1.005 && T < 3.98 && tempo - ultimoPasso > 0.19) { ultimoPasso = tempo; suono.passo(1 - smoothstep(T, 1.85, 2.05)) } }
+  lato += (ondeggia - lato) * Math.min(1, dt * 14)
+  if (lato) { tmp.copy(mira).sub(pos).cross(stadio.camera.up).normalize().multiplyScalar(lato * 0.03); pos.add(tmp); mira.add(tmp) }
+  stadio.mani.forEach((p, i) => { const d = (p.x - pos.x) ** 2 + (p.z - pos.z) ** 2; if (d < 1.5 && !battuti.has(i)) { battuti.add(i); suono.cinque() } else if (d > 9) battuti.delete(i) })
+  const luce = smoothstep(T, 1.6, 1.99); occhi += (luce - occhi) * (1 - Math.exp(-dt * (luce > occhi ? 1.5 : 2.5)))
+  return clamp((luce - occhi) * (0.75 + 0.35 * stadio.cielo.q.giorno), -0.6, 0.85)
+}
+
 // ---------- ciclo ----------
 const numero = $('#numero'), contatore = $('#contatore'), guarda = $('#guarda'), scorri = $('#scorri')
 let prima = 0, tempo = 0, conta = 0, somma = 0, altezza = 1, larghezza = 1, filaPrima = 0
@@ -211,11 +231,12 @@ function quadro(ora) {
   const meta = versoCampo ? 1 : 0
   if (inCampo !== meta) { inCampo = clamp(inCampo + Math.sign(meta - inCampo) * passato / (libero ? 2.6 : 0.5), 0, 1); giro.x = Math.atan2(Math.sin(giro.x), Math.cos(giro.x)) * Math.exp(-dt * 4); giro.y *= Math.exp(-dt * 4); giro.vx = 0 }
   const fila = camera(T); sguardo()
+  const abbaglio = cammina(dt)
   const daCampo = morbido(inCampo)
   stadio.zoom(lerp(1, 0.72, daCampo))
   stadio.coreo.aggiorna(dt, inCampo > 0.6)
   barra.classList.toggle('visibile', inCampo > 0.85)
-  stadio.camera.position.copy(pos); stadio.camera.lookAt(mira)
+  stadio.camera.position.copy(pos); stadio.camera.lookAt(mira); if (lato) stadio.camera.rotateZ(lato * 0.006)
   stadio.nostri.adesivi.muovi(passato, stadio.camera, larghezza, altezza, tempo)
   const siGioca = T > 1.75; stadio.partita.gruppo.visible = siGioca
   if (siGioca) { stadio.partita.aggiorna(dt, versoCampo || inCampo > 0.5 ? evita : null); stadio.partita.disegna(pos, stadio.camera) }
@@ -232,8 +253,8 @@ function quadro(ora) {
   guarda.classList.toggle('visibile', libero); document.body.classList.toggle('gira', libero)
   const scritta = inCampo > 0.85 ? 'Sei a centrocampo. Trascina per guardarti intorno.' : inCampo > 0.15 ? (versoCampo ? 'Si va a centrocampo...' : 'Si torna al 61...') : 'Sei al 61. Trascina per guardarti intorno.'
   if (dove.textContent !== scritta) dove.textContent = scritta
-  sciarpata(dt); suono.segui(T, morbido(inCampo), alzate, tempo)
-  stadio.disegna(tempo, T < 2.1 ? 0.25 : T < 3.4 ? 0.55 : 1, T > 5.2 ? 1 : 0.4, smoothstep(T, 5.25, 5.95))
+  sciarpata(dt); suono.segui(T, morbido(inCampo), alzate, tempo, stadio.cielo.q.pioggia)
+  stadio.disegna(tempo, T < 2.1 ? 0.25 : T < 3.4 ? 0.55 : 1, T > 5.2 ? 1 : 0.4, smoothstep(T, 5.25, 5.95), abbaglio)
   invito(ora)
   segui(larghezza, altezza)
   cartellino(inCampo > 0.97, larghezza, altezza)
@@ -345,7 +366,10 @@ async function scopri() {
 avanza(0.12)
 await Promise.all(['16px "Russo One"', '16px Satisfy', '500 16px "Exo 2"', '700 16px "Exo 2"'].map(f => document.fonts.load(f))).catch(() => {})
 avanza(0.25)
-try { stadio = await creaOlimpico($('#stadio'), { leggero }); creaAgganci(); stadio.coreo.cambia = accendi; stadio.avvisa = () => { if (!attivo3d && !inCoda) inCoda = requestAnimationFrame(fotografa) } } catch (e) { console.warn('3D non disponibile, uso la versione ferma', e) }
+let adesso = Date.now(), prova = null // in sviluppo: ?ora=2026-06-01T15:00 e ?meteo=pioggia|nuvole|nebbia|sereno
+if (import.meta.env.DEV) { const q = new URLSearchParams(location.search); if (q.get('ora')) adesso = Date.parse(q.get('ora')); prova = { pioggia: { nuvole: 0.95, pioggia: 0.8, nebbia: 0 }, nuvole: { nuvole: 0.6, pioggia: 0, nebbia: 0 }, nebbia: { nuvole: 0.9, pioggia: 0, nebbia: 1 }, sereno: { nuvole: 0.1, pioggia: 0, nebbia: 0 } }[q.get('meteo')] }
+const tempoRoma = prova ? Promise.resolve(prova) : meteo(adesso)
+try { stadio = await creaOlimpico($('#stadio'), { leggero, luce: luceDi(adesso) }); tempoRoma.then(m => m && stadio.illumina(m)); creaAgganci(); stadio.coreo.cambia = accendi; stadio.avvisa = () => { if (!attivo3d && !inCoda) inCoda = requestAnimationFrame(fotografa) } } catch (e) { console.warn('3D non disponibile, uso la versione ferma', e) }
 avanza(0.5)
 adatta()
 if (!stadio || !attivo3d) window.viaAttesa?.()

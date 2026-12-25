@@ -11,7 +11,7 @@ export function creaBagliore(renderer, { leggero }) {
     void main(){ gl_FragColor = vec4((forte(vU + p) + forte(vU - p) + forte(vU + p*vec2(1., -1.)) + forte(vU - p*vec2(1., -1.)))*.25, 1.); }`)
   const sfuma = passata({ m: { value: null }, d: { value: new THREE.Vector2() } }, `uniform sampler2D m; uniform vec2 d;
     void main(){ vec3 c = texture2D(m, vU).rgb*.227; c += (texture2D(m, vU + d*1.385).rgb + texture2D(m, vU - d*1.385).rgb)*.316; c += (texture2D(m, vU + d*3.231).rgb + texture2D(m, vU - d*3.231).rgb)*.0703; gl_FragColor = vec4(c, 1.); }`)
-  const finale = passata({ m: { value: null }, a: { value: vicino[0].texture }, b: { value: largo[0].texture }, p: { value: new THREE.Vector2() }, t: { value: 0 }, f: { value: 1 } }, `uniform sampler2D m, a, b; uniform vec2 p; uniform float t, f;
+  const finale = passata({ m: { value: null }, a: { value: vicino[0].texture }, b: { value: largo[0].texture }, p: { value: new THREE.Vector2() }, t: { value: 0 }, f: { value: 1 }, u: { value: 0 } }, `uniform sampler2D m, a, b; uniform vec2 p; uniform float t, f, u;
     void main(){ vec3 c = texture2D(m, vU).rgb;
       ${leggero ? '' : 'vec3 attorno = (texture2D(m, vU + vec2(p.x, 0.)).rgb + texture2D(m, vU - vec2(p.x, 0.)).rgb + texture2D(m, vU + vec2(0., p.y)).rgb + texture2D(m, vU - vec2(0., p.y)).rgb)*.25; c = clamp(c + (c - attorno)*.2, 0., 1.);'}
       float l = dot(c, vec3(.3, .59, .11)); c = mix(c, c*c*(3. - 2.*c), .16);
@@ -19,6 +19,7 @@ export function creaBagliore(renderer, { leggero }) {
       vec3 alone = texture2D(a, vU).rgb*.55 + texture2D(b, vU).rgb*.6; alone *= f; c = 1. - (1. - clamp(c, 0., 1.))*(1. - clamp(alone, 0., 1.));
       vec2 q = vU - .5; c *= 1. - .4*smoothstep(.34, .95, length(q*vec2(1.05, 1.15)));
       c += (fract(sin(dot(gl_FragCoord.xy + fract(t)*91., vec2(12.9898, 78.233)))*43758.5453) - .5)*.022;
+      c = 1. - (1. - c)*(1. - u*vec3(1., .97, .9)*(.55 + .45*smoothstep(.75, .0, length(q)))); // occhi che si abituano alla luce uscendo dalla scalinata
       gl_FragColor = vec4(c, 1.); }`)
   let foto = null, w = 0, h = 0
   const passo = (mat, dove) => { quadro.material = mat; renderer.setRenderTarget(dove); renderer.render(scena, occhio) }
@@ -26,7 +27,7 @@ export function creaBagliore(renderer, { leggero }) {
   const lv = new THREE.Vector2(), ll = new THREE.Vector2()
   return {
     attivo: true,
-    passa(tempo, forza = 1) { // forza dell'alone: si spegne quando un adesivo e' in primo piano
+    passa(tempo, forza = 1, abbaglio = 0) { // forza dell'alone: si spegne quando un adesivo e' in primo piano
       const tela = renderer.domElement
       if (tela.width !== w || tela.height !== h) {
         w = tela.width; h = tela.height; foto?.dispose(); foto = new THREE.FramebufferTexture(w, h); foto.minFilter = foto.magFilter = THREE.LinearFilter
@@ -38,7 +39,7 @@ export function creaBagliore(renderer, { leggero }) {
       const ombre = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false
       passo(luci, vicino[0]); sfumatura(vicino, lv, 1)
       sfuma.uniforms.m.value = vicino[0].texture; sfuma.uniforms.d.value.set(1.5 / lv.x, 0); passo(sfuma, largo[0]); sfumatura(largo, ll, 2)
-      finale.uniforms.t.value = tempo; finale.uniforms.f.value = forza; passo(finale, null); renderer.shadowMap.autoUpdate = ombre
+      finale.uniforms.t.value = tempo; finale.uniforms.f.value = forza; finale.uniforms.u.value = abbaglio * 0.8; passo(finale, null); renderer.shadowMap.autoUpdate = ombre
     },
   }
 }

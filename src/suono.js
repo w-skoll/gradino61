@@ -18,13 +18,29 @@ export function creaSuono(cartella) {
     for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let m = 0; for (let i = 0; i < n; i++) { m += (Math.random() * 2 - 1 - m) * 0.35; d[i] = m * Math.exp((-5 * i) / n) * Math.min(1, i / 900) } }
     sala.buffer = b
     muro.connect(secco).connect(generale); muro.connect(sala).connect(eco).connect(generale); generale.connect(freno).connect(ctx.destination)
-    nodi = { generale, muro, secco, eco, voci: ctx.createGain(), ritmo: ctx.createGain(), tifo: ctx.createGain() }
+    nodi = { generale, sala, muro, secco, eco, voci: ctx.createGain(), ritmo: ctx.createGain(), tifo: ctx.createGain() }
     for (const k of ['voci', 'ritmo', 'tifo']) { nodi[k].gain.value = 0; nodi[k].connect(muro) }
   }
   const gira = n => { const s = ctx.createBufferSource(); s.buffer = presi[n]; s.loop = true; s.loopStart = CODA / 2; s.loopEnd = CODA / 2 + GIRI[n]; s.connect(nodi[n]); s.start(0, CODA / 2) }
   function boato(forza) { if (!acceso || !presi.boato) return; const s = ctx.createBufferSource(), g = ctx.createGain(); g.gain.value = forza; s.buffer = presi.boato; s.connect(g).connect(nodi.muro); s.start() }
 
+  // passi, mani che battono e pioggia: fatti qui, senza scaricare niente
+  let fruscio = null, acqua = null
+  const rumore = () => { if (!fruscio) { const n = ctx.sampleRate * 2, b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; fruscio = b } return fruscio }
+  function colpo({ tipo, freq, q = 0.8, forza, dura, coda = 0, ritardo = 0 }) {
+    const t = ctx.currentTime + ritardo, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = rumore(); f.type = tipo; f.frequency.value = freq; f.Q.value = q
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(forza, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + dura)
+    s.connect(f).connect(g).connect(nodi.generale); if (coda) { const e = ctx.createGain(); e.gain.value = coda; g.connect(e).connect(nodi.sala) } s.start(t, Math.random() * 1.6, dura + 0.05)
+  }
+
   return {
+    // chiuso = 1 nella scalinata interna, dove i passi rimbombano
+    passo(chiuso) {
+      if (!acceso || !nodi || ctx.state !== 'running') return
+      const v = 0.8 + Math.random() * 0.4, k = 0.35 + 0.65 * chiuso
+      colpo({ tipo: 'lowpass', freq: 190 * v, forza: 0.85 * k, dura: 0.11, coda: 0.5 * chiuso }); colpo({ tipo: 'bandpass', freq: 1500 * v, forza: 0.1 * k, dura: 0.05, coda: 0.7 * chiuso, ritardo: 0.012 })
+    },
+    cinque() { if (!acceso || !nodi || ctx.state !== 'running') return; colpo({ tipo: 'bandpass', freq: 1250, q: 0.7, forza: 0.6, dura: 0.07, coda: 0.12 }); colpo({ tipo: 'highpass', freq: 2600, forza: 0.16, dura: 0.03 }) },
     get acceso() { return acceso },
     async accendi(si) {
       acceso = si; clearTimeout(spento)
@@ -38,8 +54,10 @@ export function creaSuono(cartella) {
     // scheda del browser nascosta: silenzio
     pausa(si) { if (ctx && acceso) si ? ctx.suspend() : ctx.resume() },
     // T = punto della salita, campo = 0 al 61 e 1 a centrocampo, su = sciarpe alzate
-    segui(T, campo, su, t) {
+    segui(T, campo, su, t, pioggia = 0) {
       if (!acceso || !pronti || !presi.tifo) return
+      if (pioggia && !acqua) { const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(); acqua = ctx.createGain(); acqua.gain.value = 0; s.buffer = rumore(); s.loop = true; f.type = 'bandpass'; f.frequency.value = 2400; f.Q.value = 0.35; s.connect(f).connect(acqua).connect(nodi.generale); s.start() }
+      if (acqua) verso(acqua.gain, pioggia * (0.012 + 0.03 * sfuma(T, 1.6, 2.1) + 0.03 * campo), 0.4)
       const luce = sfuma(T, 1.5, 2.08), vicino = sfuma(T, 2.1, 4.6)
       verso(nodi.muro.frequency, 260 * Math.pow(70, luce) * (1 - campo * 0.82), 0.12)
       verso(nodi.secco.gain, (0.5 + 0.2 * luce + 0.3 * vicino) * (1 - campo * 0.55), 0.15)

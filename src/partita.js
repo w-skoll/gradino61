@@ -9,7 +9,7 @@ export function scegli(dati, adesso = Date.now()) {
   const p = prossime[0]; if (!p) return null
   const casa = p.c.competitors?.find(s => s.homeAway === 'home'), fuori = p.c.competitors?.find(s => s.homeAway === 'away'); if (!casa || !fuori || !nome(casa) || !nome(fuori)) return null
   const lega = p.e.league?.name || p.e.seasonType?.name || '', giorno = o => new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', ...o }).format(p.q)
-  return { quando: p.q, casa: nome(casa), fuori: nome(fuori), coppa: COPPE.find(([r]) => r.test(lega))?.[1] || '', data: giorno({ weekday: 'long', day: 'numeric', month: 'long' }), ora: p.e.timeValid === false ? '' : giorno({ hour: '2-digit', minute: '2-digit' }) }
+  return { quando: p.q, casa: nome(casa), fuori: nome(fuori), coppa: COPPE.find(([r]) => r.test(lega))?.[1] || '', giorno: giorno({ weekday: 'long' }), data: giorno({ day: 'numeric', month: 'long' }), ora: p.e.timeValid === false ? '' : giorno({ hour: '2-digit', minute: '2-digit' }) }
 }
 // giorni di calendario a Roma, non blocchi di 24 ore
 const giornoRoma = t => { const [a, m, g] = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(t).split('-').map(Number); return Date.UTC(a, m - 1, g) / 864e5 }

@@ -12,8 +12,8 @@ const VOLTI = /^(testa|canta)$/
 const lavori = {
   'gruppo.bin': n => (VOLTI.test(n) ? [0.55, 0.2, 0.05] : [0.42, 0.14, 0.04]),
   'gruppo-tel.bin': n => (VOLTI.test(n) ? [0.6, 0.24, 0.08] : [0.45, 0.16, 0.05]),
-  'folla.bin': n => (n[0] === 'v' ? [0.72] : n[0] === 'm' ? [0.75] : [0.62]),
-  'folla-tel.bin': n => (n[0] === 'v' ? [0.75] : n[0] === 'm' ? [0.75] : [0.62]),
+  'folla.bin': n => (/^(berretto|ciuffo)$/.test(n) ? [0.28] : /^p(giu|su|pugno|cinque)$/.test(n) ? [0.22] : n[0] === 'v' ? [0.5] : n[0] === 'm' ? [0.75] : [0.62]),
+  'folla-tel.bin': n => (/^(berretto|ciuffo)$/.test(n) ? [0.28] : /^p(giu|su|pugno|cinque)$/.test(n) ? [0.26] : n[0] === 'v' ? [0.55] : n[0] === 'm' ? [0.75] : [0.62]),
   'giocatori.bin': n => (n === 'v' ? [0.3] : [0.4]),
 }
 for (const [file, quote] of Object.entries(lavori)) {

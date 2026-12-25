@@ -125,6 +125,10 @@ h2 { font: 400 clamp(1.7rem, 4.2vw, 3.5rem)/1.04 var(--titoli); letter-spacing: 
 .arrivo p { font-size: 1.1rem; font-weight: 700; }
 .arrivo div { display: flex; flex-wrap: wrap; gap: 0 2.2rem; }
 
+.fonte { max-width: 34rem; }
+.arrivo p.fonte { font-size: .85rem; font-weight: 500; opacity: .85; }
+.fonte a { text-underline-offset: .2em; }
+
 /* ---------- "Scorri" ---------- */
 .scorri {
   position: fixed; z-index: 7; left: 50%; bottom: calc(max(1.4rem, 3.5svh) + var(--su, 0px)); translate: -50% .8rem; display: grid; justify-items: center; gap: .35rem;
