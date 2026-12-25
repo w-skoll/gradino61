@@ -40,7 +40,6 @@ export function creaSuono(cartella) {
       const v = 0.8 + Math.random() * 0.4, k = 0.35 + 0.65 * chiuso
       colpo({ tipo: 'lowpass', freq: 190 * v, forza: 0.85 * k, dura: 0.11, coda: 0.5 * chiuso }); colpo({ tipo: 'bandpass', freq: 1500 * v, forza: 0.1 * k, dura: 0.05, coda: 0.7 * chiuso, ritardo: 0.012 })
     },
-    cinque() { if (!acceso || !nodi || ctx.state !== 'running') return; colpo({ tipo: 'bandpass', freq: 1250, q: 0.7, forza: 0.6, dura: 0.07, coda: 0.12 }); colpo({ tipo: 'highpass', freq: 2600, forza: 0.16, dura: 0.03 }) },
     get acceso() { return acceso },
     async accendi(si) {
       acceso = si; clearTimeout(spento)

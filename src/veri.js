@@ -70,7 +70,7 @@ export async function creaVeri({ renderer, base, leggero, tempo, salto = { value
   const metri = (a, k, uno = 8191) => { const o = new Float32Array((a.length / 4) * 3); for (let i = 0; i < a.length / 4; i++) for (let j = 0; j < 3; j++) o[i * 3 + j] = (a[i * 4 + j] / uno) * k; return new THREE.BufferAttribute(o, 3) }
   const forma = d => { const g = new THREE.BufferGeometry(); g.setAttribute('position', metri(punti(Int16Array, d.v, 8, d.p), SCALA)); g.setAttribute('normal', new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(punti(Int8Array, d.v, 4, d.n), 4), 3, 0, true)); g.setAttribute('uv', new THREE.BufferAttribute(punti(Uint16Array, d.v, 4, d.t).map(x => x * 8 + (x >> 10)), 2, true)); return g }
   const env = ambiente(renderer), anticipo = {}, scarica = nome => (anticipo[nome] ??= fetch(via + nome, { priority: 'low' }).then(q => { if (!q.ok) throw new Error(nome + ': ' + q.status); return q.blob() }))
-  for (const d of [...Object.values(indice.gente), indice.mano]) for (const f of [`${d.foto}${t}.webp`, `${d.foto}-r${t}.webp`, d.l[1] && `${d.foto}-c.webp`]) if (f) scarica(f).catch(() => {}) // arrivano tutte insieme mentre si preparano le prime persone
+  for (const d of Object.values(indice.gente)) for (const f of [`${d.foto}${t}.webp`, `${d.foto}-r${t}.webp`, d.l[1] && `${d.foto}-c.webp`]) if (f) scarica(f).catch(() => {}) // arrivano tutte insieme mentre si preparano le prime persone
 
   // ---------- movimenti ----------
   const moti = {}, qa = new THREE.Quaternion(), qb = new THREE.Quaternion()
@@ -252,9 +252,7 @@ export async function creaVeri({ renderer, base, leggero, tempo, salto = { value
     return { nome, livelli, materiale, semplice, ciuffi, roba, buio: buio(folla) }
   }
 
-  // la mano di chi sale
-  async function mano(maglia) { const g = forma(indice.mano); g.setIndex(triangoli(indice.mano.l[0])); return new THREE.Mesh(g, await pelleEStoffa(indice.mano.foto, { maglia, collo: 9 })) }
-  return { persona, mano, gregge }
+  return { persona, gregge }
 }
 
 // chi canta, chi sbatte gli occhi: la faccia di ognuno, a tempo suo
