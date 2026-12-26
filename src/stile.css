@@ -229,6 +229,12 @@ body:has(#scheda.staccato[open]) :is(.agganci, .scorri, .testata) { opacity: 0; 
 .scarica .prezzo { font: 400 2.6rem/1 var(--titoli); color: var(--giallo); }
 .indietro { min-height: 2.75rem; border: 0; background: none; color: inherit; font: 700 1rem/1 var(--testo); text-decoration: underline; text-underline-offset: .25em; cursor: pointer; }
 
+/* schermo stretto o basso: il titolo sta nel cielo, sopra la curva, cosi' lo striscione resta libero */
+@media (max-width: 760px), (max-height: 520px) {
+  .coreografie { --cima: 3.75rem; top: var(--cima); display: flex; flex-direction: column; justify-content: space-between; pointer-events: none; }
+  .coreografie button { pointer-events: auto; }
+  .coreografie:not(.visibile) button { pointer-events: none; }
+}
 @media (max-width: 760px) {
   .tre { grid-template-columns: 1fr; }
   .tre button { display: grid; grid-template-columns: 6rem 1fr auto; align-items: center; gap: 1rem; }
@@ -237,7 +243,7 @@ body:has(#scheda.staccato[open]) :is(.agganci, .scorri, .testata) { opacity: 0; 
   .uno > img { max-height: 40dvh; }
   .griglia { grid-template-columns: repeat(2, 1fr); }
   .griglia button { grid-template-rows: 8rem auto; }
-  .coreografie { width: calc(100vw - 2rem); bottom: calc(max(1.5rem, 4svh) + 7rem); }
+  .coreografie { width: calc(100vw - 2rem); bottom: calc(max(1.5rem, 4svh) + 7rem); --cima: 6.75rem; }
   .coreografie p { min-height: 3.6rem; }
   .coreografie p span { display: block; font-size: .92rem; }
   .coreografie div { grid-template-columns: repeat(6, auto); gap: 0 .35rem; justify-content: space-between; }
