@@ -108,7 +108,7 @@ function cartellino(mostra, W, H) {
     tmp.copy(stadio.noi).project(stadio.camera)
     noiL ||= noi.offsetWidth; noiA ||= noi.offsetHeight
     const w = noiL, x = (tmp.x * 0.5 + 0.5) * W, y = (-tmp.y * 0.5 + 0.5) * H - noiA - 18
-    mostra = x > w / 2 + 6 && x < W - w / 2 - 6 && y > 64
+    mostra = tmp.z < 1 && x > w / 2 + 6 /* z oltre 1: la curva e' alle spalle */ && x < W - w / 2 - 6 && y > 64
     noi.style.transform = `translate(${x - w / 2}px,${y}px)`
   }
   stile(noi, 'opacity', mostra ? 1 : 0)

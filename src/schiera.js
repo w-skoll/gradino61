@@ -4,7 +4,7 @@ import { CHI } from '../strumenti/persone/chi.mjs'
 
 const FANNO = ['m_idle_breathe_01', 'm_cheer_04', 'm_claphands_01', 'm_idle_neutral_01', 'm_cheer_03', 'm_cheer_01', 'm_claphands_02', 'm_idle_look_around_01', 'm_cheer_05', 'm_idle_neutral_03', 'm_claphands_01', 'm_cheer_04', 'm_idle_neutral_01', 'm_cheer_01', 'm_claphands_02', 'm_idle_breathe_01', 'm_cheer_03', 'm_claphands_01', 'm_idle_look_around_01']
 
-// gente = [{ x, y, z, m, c, r }]: posto, matrice in metri, colore della maglia, ritardo della sciarpa (-1 = non la alza). presenti = persone gia' montate, da non ripetere accanto
+// gente = [{ x, y, z, m, c, r }]: posto, matrice in metri, colore della maglia, ritardo della sciarpa (-1 = non la alza, -2 = affacciato alla balconata). presenti = persone gia' montate, da non ripetere accanto
 export async function creaSchiera({ veri, scene, gente, presenti, leggero, prepara, respiro }) {
   const nomi = CHI.map(c => c.nome), usate = nomi.map(() => []); presenti.forEach(([k, x, y, z]) => usate[k].push(x, y, z))
   // a ognuno la faccia che ha i gemelli piu' lontani

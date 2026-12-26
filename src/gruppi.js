@@ -2,6 +2,7 @@
 // lato: gradi dal centro della curva. Positivo = verso Monte Mario (settori 19, 18, 17),
 //       negativo = verso Tevere (settori 20, 21, 22). Un settore vale circa 14 gradi.
 // livello: 'balaustra' (davanti alla fila 1), 'muretto' (sopra il ballatoio) oppure numero di fila.
+// Se il lato cade su una balconata sopra un'uscita, lo striscione la copre tutta e 'alto' non conta.
 // telo: striscione in public/img/gruppi, alto in metri (la larghezza segue l'immagine).
 // bandiere: [immagine, lato, fila, larghezza in metri].
 // Posizioni confermate da Ale il 23/12/2026 (RV spostato di 2 metri, da 14.2 a 15.5, per lasciare visibile il muro del materiale). Stemmi e foto di riferimento: asromaultras.org.

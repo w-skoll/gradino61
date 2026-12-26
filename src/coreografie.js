@@ -1,15 +1,19 @@
 // Le coreografie della Curva Sud: fotografie vere, raddrizzate sulla forma della curva (public/img/coreografie).
 // Ogni cartoncino porta il suo pezzo di fotografia; quando sono tutti su, la foto si distende intera.
 // Nell'immagine la larghezza sono i 124 gradi della curva, l'altezza va dalla fila 1 alla 75.
-// Alfa piena = dentro la foto, alfa a meta' = lati fuori foto, riempiti con i colori presi dalla foto.
+// Alfa piena = coreografia, alfa zero = tabellone.
 // Sono tutte foto riprese da davanti e stese in modo che da centrocampo si vedano come nella foto.
+// "Finche' vedrai" fa eccezione: bandiere vere che sventolano in tutto lo stadio, di fotografato c'e' lo striscione.
+// I lati oltre la foto continuano con pezzi della foto stessa (strumenti/coreografie).
 // Foto: asroma.com (1999, 2015), asrtalenti.altervista.org (1994, 2010, 2017, 2024, aprile e settembre 2025),
 // vocegiallorossa.it (2020), Federico Farcomeni per terraceedition.com (gennaio 2025), asromaultras.org (maggio 2025),
+// rivistalaroma.it, romagiallorossa.it e tuttoasroma.it (aprile 2024), fornita dal gruppo (marzo 2025),
 // corrieredellosport.it (2013, 2014, gennaio 2026), romatoday.it (maggio 2026).
 // Bandiera di Mancini (public/img/topo.webp): foto fornita dal gruppo.
 import * as THREE from 'three'
 import { foto as scarica } from './immagini.js'
 import * as P from './pianta.js'
+import { creaSventolata } from './sventolata.js'
 
 const GRADI = 124, Y0 = P.quota(1), ALTO = P.quota(75) - Y0
 
@@ -23,8 +27,10 @@ export const COREOGRAFIE = [
   { foto: '2015', anno: '2015', nome: 'Figli di Roma', partita: 'Roma-Lazio 2-2, 11 gennaio 2015' },
   { foto: '2017', anno: '2017', nome: "L'Urbe siamo noi", partita: 'Roma-Lazio 2-1, 18 novembre 2017' },
   { foto: '2020', anno: '2020', nome: 'Questo stemma', partita: 'Roma-Lazio 1-1, 26 gennaio 2020' },
-  { foto: '2024', anno: '2024', nome: 'La scelta di un popolo', partita: 'Lazio-Roma 1-0, 10 gennaio 2024' },
+  { foto: '2024', anno: 'Gen 24', nome: 'La scelta di un popolo', partita: 'Lazio-Roma 1-0, 10 gennaio 2024' },
+  { foto: '2024-apr', anno: 'Apr 24', nome: "Sei tu l'unica mia sposa", partita: 'Roma-Lazio 1-0, 6 aprile 2024' },
   { foto: '2025-gen', anno: 'Gen 25', nome: 'Anti Lazio', partita: 'Roma-Lazio 2-0, 5 gennaio 2025' },
+  { foto: 'finche', anno: 'Mar 25', nome: 'Finché vedrai', partita: 'Roma-Athletic Bilbao 2-1, 6 marzo 2025', bandiere: true },
   { foto: '2025-apr', anno: 'Apr 25', nome: 'Una città, una maglia', partita: 'Lazio-Roma 1-1, 13 aprile 2025' },
   { foto: '2025-mag', anno: 'Mag 25', nome: 'Claudio Ranieri', partita: 'Roma-Milan 3-1, 18 maggio 2025' },
   { foto: '2025-set', anno: 'Set 25', nome: 'Lupus dentibus petit', partita: 'Lazio-Roma 0-1, 21 settembre 2025' },
@@ -88,22 +94,26 @@ export function creaCoreografie({ scene, cartella, tempo, leggero }) {
   }
   const filaDaV = v => { let f = 1; while (f < 75 && (P.quota(f) - Y0) / ALTO < v) f++; return f === 39 || f === 40 ? 41 : f }
   const disteso = telo(vuota, 124, 48, (a, v) => { const f = filaDaV(v); return P.punto((a - 0.5) * GRADI, P.raggio(f) - 0.15, Y0 + v * ALTO + 2.45) }, 'if (vU.y > (uK - .5)*2.1 + sin(vU.x*70.)*.02) discard;')
-  const gruppo = new THREE.Group(); gruppo.add(cartoncini, disteso); gruppo.visible = false; scene.add(gruppo)
+  const sventolata = creaSventolata({ u, nebbia, leggero })
+  const gruppo = new THREE.Group(); gruppo.add(cartoncini, disteso, sventolata.gruppo); gruppo.visible = false; scene.add(gruppo)
 
   function monta(i) {
-    const f = foto[i]; cartoncini.material.uniforms.uM.value = disteso.material.uniforms.uM.value = f.curva
+    const f = foto[i], b = !!COREOGRAFIE[i].bandiere; sventolata.gruppo.visible = b; cartoncini.visible = disteso.visible = !b
+    if (b) { sventolata.striscione(f.curva); return }
+    cartoncini.material.uniforms.uM.value = disteso.material.uniforms.uM.value = f.curva
   }
 
   // giro: si alzano, restano su, si abbassano, tocca alla prossima
   let k = 0, su = false, attesa = 0, prossima = PRIMA
   const api = {
     ora: -1, cambia: null, get k() { return k },
+    get copre() { return COREOGRAFIE[api.ora]?.bandiere ? 0 : k }, // quanto il telo copre la gente: le bandiere non coprono
     prepara() { prendi(PRIMA) }, // si scarica quando si e' quasi arrivati su
     scegli(i) { if (i === api.ora && su) { attesa = 0; return } prossima = i; su = false },
     aggiorna(dt, attivo) {
       if (!attivo) su = false
       else if (k <= 0 && !su) { if (prendi(prossima).pronta) { api.ora = prossima; prossima = (prossima + 1) % COREOGRAFIE.length; monta(api.ora); prendi(prossima); su = true; attesa = 0; api.cambia?.(api.ora) } }
-      else if (su && k >= 1 && (attesa += dt) > 8) su = false
+      else if (su && k >= 1 && (attesa += dt) > (COREOGRAFIE[api.ora].bandiere ? 16 : 8)) su = false
       k = THREE.MathUtils.clamp(k + (su ? dt / 2.8 : -dt / (attivo ? 1.5 : 0.7)), 0, 1)
       u.uK.value = k; gruppo.visible = k > 0.001
     },

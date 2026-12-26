@@ -177,6 +177,11 @@ export async function creaVeri({ renderer, base, leggero, tempo, salto = { value
       m.dita.forEach((b, i) => { b.quaternion.copy(riposo.get(b)); if (chiuse) b.quaternion.multiply(Qw.setFromAxisAngle(Z, chiuse * (i < 3 ? 0.45 : i % 3 === 0 ? 1.05 : 1.3))) })
       if (k < 0.998) tutte.forEach((b, i) => { Qw.copy(b.quaternion); b.quaternion.copy(m.clip[i]).slerp(Qw, k) })
     }
+    // piega il busto in avanti e lo gira di lato, la testa resta dritta
+    function piega(avanti, lato) {
+      mosso = true; G.updateWorldMatrix(true, true); G.getWorldQuaternion(Qg); const gira2 = (b, a, l) => { Qw.setFromAxisAngle(SU, l).multiply(qa.setFromAxisAngle(LATO, a)); Qw.premultiply(Qg).multiply(qb.copy(Qg).invert()); gira(b, Qw) }
+      gira2(O.Spine2.parent, avanti * 0.5, lato * 0.5); gira2(O.Spine2, avanti * 0.5, lato * 0.5); gira2(O.Neck, -avanti * 0.6, lato)
+    }
     // gira collo e testa verso un punto del mondo, senza torcersi
     function guarda(p, k) {
       if (k < 0.01) return; mosso = true; G.updateWorldMatrix(true, true); G.getWorldQuaternion(Qg); A.setFromMatrixPosition(O.Head.matrixWorld); D.copy(p).sub(A).applyQuaternion(qb.copy(Qg).invert())
@@ -193,7 +198,7 @@ export async function creaVeri({ renderer, base, leggero, tempo, salto = { value
       if (k !== quanto) corpo.setIndex(pezzi[k]); if (roba && (k !== quanto || alta !== inMano)) { const u = roba.userData[k ? 1 : 0]; roba.geometry.setIndex(alta ? u.cappello : u.tutto); roba.visible = roba.geometry.index.count > 0 }
       quanto = k; inMano = alta
     }
-    return { accosta, taglia, nome, G, O, facce, ossa, scheletro, d, mesh, ombra, roba, stesa, minuti, alto, mani, braccio, guarda, muovi, dura: clip => indice.moti[clip].n / indice.moti[clip].fps, faccia(k, v) { facce[ESP[k]] = v } }
+    return { accosta, taglia, nome, G, O, facce, ossa, scheletro, d, mesh, ombra, roba, stesa, minuti, alto, mani, braccio, piega, guarda, muovi, dura: clip => indice.moti[clip].n / indice.moti[clip].fps, faccia(k, v) { facce[ESP[k]] = v } }
   }
 
   // chi e' lontano: stessi colori, luce semplice e niente rilievi
@@ -211,20 +216,21 @@ export async function creaVeri({ renderer, base, leggero, tempo, salto = { value
 
   // ---------- la stessa persona ripetuta nella folla: i movimenti stanno in un'immagine e li applica la scheda video ----------
   const NO = indice.ossa.length, comuni = { uT: tempo, uSalto: salto, uAlza: alza }
-  const daFoglio = (mossa, quante, su) => sh => { // ogni riga una posa: tre pixel per osso. In fondo le pose a braccia alzate
-    Object.assign(sh.uniforms, comuni, { uMossa: { value: mossa }, uQuante: { value: new THREE.Vector2(quante, su) } })
-    sh.vertexShader = `attribute vec4 oi, ow, aChi, aCome; uniform sampler2D uMossa; uniform vec2 uQuante; uniform float uT, uSalto, uAlza; varying vec4 vChi, vCome;
+  const daFoglio = (mossa, quante, su, giu) => sh => { // ogni riga una posa: tre pixel per osso. In fondo le pose a braccia alzate e quelle di chi sta affacciato
+    Object.assign(sh.uniforms, comuni, { uMossa: { value: mossa }, uQuante: { value: new THREE.Vector3(quante, su, giu) } })
+    sh.vertexShader = `attribute vec4 oi, ow, aChi, aCome; uniform sampler2D uMossa; uniform vec3 uQuante; uniform float uT, uSalto, uAlza; varying vec4 vChi, vCome;
       mat4 osso(int riga) { mat4 m = mat4(0.); for (int i = 0; i < 4; i++) { if (ow[i] < .01) continue; int x = int(oi[i] + .5)*3; m += ow[i]*mat4(texelFetch(uMossa, ivec2(x, riga), 0), texelFetch(uMossa, ivec2(x + 1, riga), 0), texelFetch(uMossa, ivec2(x + 2, riga), 0), vec4(0., 0., 0., 1.)); } return transpose(m); }
       float quantoSu() { return aCome.x < 0. ? 0. : smoothstep(0., .4, uAlza - aCome.x*.6); }
       mat4 posa() {
         float f = mod(uT*(10.5 + 3.*fract(aChi.w*7.3)) + aChi.w*uQuante.x*5.3, uQuante.x), i = floor(f), su = quantoSu(); mat4 m;
+        if (aCome.x < -1.5) { float g = mod(uT*6. + aChi.w*uQuante.z*3.7, uQuante.z), j = floor(g), b = uQuante.x + uQuante.y; return osso(int(b + j))*(1. - g + j) + osso(int(b + mod(j + 1., uQuante.z)))*(g - j); } // affacciato
         if (aCome.w > .5) return su > .5 ? osso(int(uQuante.x + floor(mod(uT*12. + aChi.w*uQuante.y*3.7, uQuante.y)))) : osso(int(i)); // lontano: una posa sola
         if (su < .999) m = osso(int(i))*(1. - f + i) + osso(int(mod(i + 1., uQuante.x)))*(f - i);
         if (su > .001) { float g = mod(uT*12. + aChi.w*uQuante.y*3.7, uQuante.y), j = floor(g); mat4 n = osso(int(uQuante.x + j))*(1. - g + j) + osso(int(uQuante.x + mod(j + 1., uQuante.y)))*(g - j); m = su < .999 ? m*(1. - su) + n*su : n; }
         return m;
       }
 ` + sh.vertexShader.replace('#include <beginnormal_vertex>', 'mat4 mossa = posa(); vec3 objectNormal = normalize(mat3(mossa)*normal);')
-      .replace('#include <begin_vertex>', `vec3 transformed = (${sh.vertexShader.includes('#include <beginnormal_vertex>') && !sh.vertexShader.includes('vHighPrecisionZW') ? 'mossa' : 'posa()'}*vec4(position, 1.)).xyz; transformed.y += abs(sin(uT*3.4 + aChi.w*.9))*.06*uSalto*step(.4, aChi.w); vChi = aChi; vCome = aCome;`)
+      .replace('#include <begin_vertex>', `vec3 transformed = (${sh.vertexShader.includes('#include <beginnormal_vertex>') && !sh.vertexShader.includes('vHighPrecisionZW') ? 'mossa' : 'posa()'}*vec4(position, 1.)).xyz; transformed.y += abs(sin(uT*3.4 + aChi.w*.9))*.06*uSalto*step(.4, aChi.w)*step(-1.5, aCome.x); vChi = aChi; vCome = aCome;`)
   }
   const buio = folla => { const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); m.onBeforeCompile = folla; m.customProgramCacheKey = () => 'ombrafolla'; return m }
   const generica = stampa(tela(2048, 1024, (x, W) => { // sciarpe giallorosse qualsiasi e cappellini senza scritte
@@ -234,13 +240,15 @@ export async function creaVeri({ renderer, base, leggero, tempo, salto = { value
     x.fillStyle = '#fff'; x.fillRect(W * 0.53, 520, W * 0.47, 504)
   }))
   async function gregge(nome, clip) {
-    const p = await persona(nome), { d } = p, A = clip === 'm_cheer_03' ? 60 : 84, B = 25, dati = new Float32Array(NO * 3 * 4 * (A + B)), M = new THREE.Matrix4(), g = p.mesh.geometry, polso = v3(), dita = v3(), palmo = v3(0, 0, 1)
+    const p = await persona(nome), { d } = p, A = clip === 'm_cheer_03' ? 60 : 84, B = 25, C = 25, dati = new Float32Array(NO * 3 * 4 * (A + B + C)), M = new THREE.Matrix4(), g = p.mesh.geometry, polso = v3(), dita = v3(), palmo = v3(0, 0, 1)
     if (/clap/.test(clip)) p.accosta(clip)
     const scrivi = r => { p.G.updateMatrixWorld(true); p.ossa.forEach((b, i) => { const e = M.multiplyMatrices(b.matrixWorld, p.scheletro.boneInverses[i]).elements, q = (r * NO + i) * 12; for (let k = 0; k < 3; k++) for (let c = 0; c < 4; c++) dati[q + k * 4 + c] = e[c * 4 + k] }) }
     for (let i = 0; i < A; i++) { p.muovi(clip, (i / A) * p.dura(clip)); scrivi(i) } await respiro()
     for (let i = 0; i < B; i++) { const a = (i / B) * 6.2832; p.muovi('m_idle_breathe_01', 0); for (const [l, k] of [['L', 1], ['R', -1]]) { polso.set(k * 0.43 + Math.sin(a) * 0.04, 1.85 + k * Math.sin(a) * 0.018, 0.09); p.braccio(l, polso, dita.set(-k * 0.3, 0.93, 0.1), palmo, 1, 0.95, 0.35) } scrivi(A + i) } await respiro()
-    const mossa = new THREE.DataTexture(dati, NO * 3, A + B, THREE.RGBAFormat, THREE.FloatType); mossa.needsUpdate = true
-    const folla = daFoglio(mossa, A, B), pos = g.attributes.position.clone(); for (const [e, k] of [['aa', /cheer/.test(clip) ? 0.4 : 0.1], ['ride', 0.2], ['chiude', 0.16]]) { const m = g.morphAttributes.position[ESP[e]].array; for (let i = 0; i < m.length; i++) pos.array[i] += m[i] * k }
+    // affacciati: busto un po' in avanti, avambracci incrociati sul bordo della balconata
+    for (let i = 0; i < C; i++) { const a = (i / C) * 6.2832, giro = v3(); p.muovi('m_idle_breathe_01', 0); p.piega(0.2 + Math.sin(a) * 0.012, Math.sin(a) * 0.05); for (const [l, k] of [['L', 1], ['R', -1]]) { polso.set(-k * 0.02, 1.2 + (k > 0 ? 0.045 : 0), k > 0 ? 0.43 : 0.36); p.braccio(l, polso, giro.set(-k, -0.08, 0.12), v3(0, -1, 0.1), 1, 0.35, 0.25) } scrivi(A + B + i) } await respiro()
+    const mossa = new THREE.DataTexture(dati, NO * 3, A + B + C, THREE.RGBAFormat, THREE.FloatType); mossa.needsUpdate = true
+    const folla = daFoglio(mossa, A, B, C), pos = g.attributes.position.clone(); for (const [e, k] of [['aa', /cheer/.test(clip) ? 0.4 : 0.1], ['ride', 0.2], ['chiude', 0.16]]) { const m = g.morphAttributes.position[ESP[e]].array; for (let i = 0; i < m.length; i++) pos.array[i] += m[i] * k }
     const con = (h, posizioni, i) => { const n = new THREE.InstancedBufferGeometry(); n.setAttribute('position', posizioni); n.setAttribute('normal', h.attributes.normal); n.setAttribute('uv', h.attributes.uv); n.setAttribute('oi', h.attributes.skinIndex); n.setAttribute('ow', h.attributes.skinWeight); n.setIndex(i); return n }
     const variante = m => { m.onBeforeCompile = folla; return m }, livelli = [0, 3, 2, 4].map(l => con(g, pos, triangoli(d.l[l])))
     const materiale = await pelleEStoffa(d.foto, { collo: d.collo, folla }), semplice = await daLontano(d.foto, folla), ciuffi = d.l[1] && [con(g, pos, triangoli(d.l[1])), variante(new THREE.MeshStandardMaterial({ map: await immagine(`${d.foto}-c.webp`, true), alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.7 }))]; if (ciuffi) ciuffi[1].customProgramCacheKey = () => 'ciuffifolla'
