@@ -9,6 +9,9 @@
   --rosso: #95172e;      /* rosso dei loghi */
   --giallo: #fab906;
   --panna: #fff6e6;
+  --stoffa: #f6f1e6;     /* tela degli striscioni */
+  --vernice: #8c1226;
+  --corda: #e9dcc0;
   --legno: #b98a55;
   --titoli: 'Russo One', Impact, sans-serif;
   --testo: 'Exo 2', system-ui, sans-serif;
@@ -38,7 +41,7 @@ a { color: inherit; }
   display: flex; justify-content: space-between; align-items: center; pointer-events: none;
   background: linear-gradient(rgb(29 11 17 / .75), transparent);
 }
-.testata nav { display: flex; gap: clamp(1rem, 2.5vw, 2rem); }
+.testata nav { display: flex; align-items: center; gap: clamp(1rem, 2.5vw, 2rem); }
 .testata a { padding: .6rem 0; font-weight: 700; text-decoration: none; pointer-events: auto; }
 .testata a:hover { text-decoration: underline; text-decoration-color: var(--giallo); text-decoration-thickness: 3px; text-underline-offset: .35em; }
 .contatore { font-family: var(--titoli); line-height: 1; display: grid; align-items: center; justify-items: start; }
@@ -69,21 +72,27 @@ a { color: inherit; }
 .quadro.attivo > * { pointer-events: auto; }
 .quadro-ingresso { opacity: 1; }
 
-/* I tasti: solo la scritta, con sotto la doppia riga della sciarpa. Passandoci sopra la riga si accorcia. */
-.bottone, .linguette button, .chiudi, .coreografie button {
-  --riga: var(--giallo); --larga: 100%;
-  display: inline-block; border: 0; border-radius: 0; background: linear-gradient(var(--riga) 0 4px, transparent 4px 7px, var(--riga) 7px 9px) left bottom / var(--larga) 9px no-repeat;
-  color: var(--panna); font: 400 1.25rem/1.2 var(--titoli); text-decoration: none; cursor: pointer; transition: background-size .22s cubic-bezier(.2, .8, .2, 1), color .15s;
+/* I tasti: uno striscione di stoffa bianca con la scritta rossa. Quelli grandi sono legati con due corde. */
+.bottone, .linguette button, .chiudi, .indietro, .freccia, .aggancio, nav [data-apri], #coreo-anni { position: relative; isolation: isolate; text-shadow: none; }
+.bottone, .linguette button, .chiudi, .indietro {
+  display: inline-grid; place-items: center; min-height: 2.75rem; border: 0; background: none; color: var(--vernice);
+  font: 400 1.1rem/1.2 var(--titoli); text-align: center; text-decoration: none; cursor: pointer; transition: translate .15s, color .15s;
 }
-.bottone { padding: .6rem 0 1.05rem; min-height: 2.75rem; }
-.bottone:active { translate: 0 2px; }
-.bottone.chiaro { --riga: var(--panna); }
-@media (hover: hover) {
-  .bottone:hover { color: var(--giallo); --larga: 55%; }
-  .bottone.chiaro:hover { color: var(--panna); }
+:where(.bottone, .linguette button, .chiudi, .indietro, .freccia, nav [data-apri], #coreo-anni)::before, .aggancio span {
+  background: linear-gradient(100deg, rgb(0 0 0 / .1), transparent 12% 30%, rgb(0 0 0 / .09) 38%, transparent 47% 66%, rgb(0 0 0 / .1) 74%, transparent 84%, rgb(0 0 0 / .1)), var(--stoffa);
+  clip-path: polygon(0 6%, 18% 0, 40% 5%, 63% 1%, 84% 6%, 100% 0, 99.4% 52%, 100% 95%, 80% 100%, 58% 95%, 36% 100%, 15% 95%, .4% 100%, .6% 48%);
 }
-.ingresso .bottone { font-size: clamp(1.5rem, 2.6vw, 2.1rem); }
-.arrivo .bottone, .guarda .bottone, .aggancio, .coreografie { text-shadow: 0 1px 2px rgb(20 3 7 / .9), 0 0 14px rgb(20 3 7 / .8); }
+:where(.bottone, .linguette button, .chiudi, .indietro, .freccia, nav [data-apri], #coreo-anni)::before { content: ''; position: absolute; z-index: -1; inset: 0; }
+.bottone { margin-inline: 2.1rem; padding: .85rem 1.5rem; font-size: 1.25rem; filter: drop-shadow(0 .3rem .4rem rgb(20 3 7 / .55)); }
+.bottone::after {
+  content: ''; position: absolute; z-index: -2; inset: 22% -2.1rem; pointer-events: none;
+  background: linear-gradient(12deg, transparent 46%, var(--corda) 46% 54%, transparent 54%) left / 2.3rem 100% no-repeat, linear-gradient(-12deg, transparent 46%, var(--corda) 46% 54%, transparent 54%) left / 2.3rem 100% no-repeat,
+    linear-gradient(12deg, transparent 46%, var(--corda) 46% 54%, transparent 54%) right / 2.3rem 100% no-repeat, linear-gradient(-12deg, transparent 46%, var(--corda) 46% 54%, transparent 54%) right / 2.3rem 100% no-repeat;
+}
+:is(.bottone, .linguette button, .chiudi, .indietro, .freccia, .aggancio, nav [data-apri]):active { translate: 0 2px; }
+@media (hover: hover) { :is(.bottone, .linguette button, .chiudi, .indietro, .freccia):hover { color: var(--notte); } }
+.ingresso .bottone { font-size: clamp(1.4rem, 2.2vw, 1.8rem); }
+.coreografie { text-shadow: 0 1px 2px rgb(20 3 7 / .9), 0 0 14px rgb(20 3 7 / .8); }
 
 .quadro-ingresso { place-items: end start; padding-bottom: clamp(1.75rem, 6svh, 4rem); background: linear-gradient(transparent 35%, rgb(29 11 17 / .85)); }
 .ingresso { display: grid; justify-items: start; gap: 1.1rem; }
@@ -113,7 +122,7 @@ h2 { font: 400 clamp(1.7rem, 4.2vw, 3.5rem)/1.04 var(--titoli); letter-spacing: 
 /* Arrivo */
 .guarda {
   position: fixed; left: 50%; bottom: max(1.5rem, 4svh); translate: -50% 0; width: max-content; max-width: calc(100vw - 2rem);
-  display: flex; align-items: baseline; gap: 1.6rem; font-weight: 700; opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; pointer-events: none;
+  display: flex; align-items: center; gap: .4rem; font-weight: 700; opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; pointer-events: none;
 }
 .guarda.visibile { opacity: 1; visibility: visible; }
 .guarda::before { content: ''; position: absolute; z-index: -1; inset: -3.5rem -50vw -6rem; background: linear-gradient(transparent, rgb(29 11 17 / .85) 45%); }
@@ -124,7 +133,7 @@ h2 { font: 400 clamp(1.7rem, 4.2vw, 3.5rem)/1.04 var(--titoli); letter-spacing: 
 .arrivo { display: grid; justify-items: start; gap: .7rem; text-shadow: 0 1px 2px rgb(20 3 7 / .9), 0 0 18px rgb(20 3 7 / .8); }
 .arrivo h2 { font-size: clamp(2.4rem, 6vw, 5rem); }
 .arrivo p { font-size: 1.1rem; font-weight: 700; }
-.arrivo div { display: flex; flex-wrap: wrap; gap: 0 2.2rem; }
+.arrivo div { display: flex; flex-wrap: wrap; gap: .8rem 0; }
 
 .fonte { max-width: 34rem; }
 .arrivo p.fonte { font-size: .85rem; font-weight: 500; opacity: .85; }
@@ -152,16 +161,20 @@ h2 { font: 400 clamp(1.7rem, 4.2vw, 3.5rem)/1.04 var(--titoli); letter-spacing: 
 .sale body.tocca { cursor: pointer; }
 .agganci { position: fixed; inset: 0; z-index: 5; pointer-events: none; }
 .aggancio {
-  position: absolute; left: 0; top: 0; transform: translate(-50%, -1.375rem); min-width: 2.75rem; min-height: 2.75rem; padding: 2.35rem .4rem .3rem; border: 0; background: none;
-  color: var(--panna); font: 400 1rem/1.1 var(--titoli); white-space: nowrap; cursor: pointer; pointer-events: auto;
+  position: absolute; left: 0; top: 0; transform: translate(-50%, -1.375rem); min-width: 2.75rem; min-height: 2.75rem; padding: 2.5rem 0 0; border: 0; background: none;
+  color: var(--vernice); font: 400 1.1rem/1.1 var(--titoli); white-space: nowrap; cursor: pointer; pointer-events: auto;
 }
+.aggancio span { display: block; padding: .75rem 1.1rem; }
 .aggancio::before, .aggancio::after { content: ''; position: absolute; left: 50%; top: 1.375rem; translate: -50% -50%; border-radius: 50%; transition: scale .18s; }
 .aggancio::before { width: 1.6rem; height: 1.6rem; border: 3px solid var(--giallo); box-shadow: 0 0 0 1.5px rgb(29 11 17 / .7), inset 0 0 0 1.5px rgb(29 11 17 / .7); }
 .aggancio::after { width: .5rem; height: .5rem; background: var(--giallo); }
-.aggancio:is(:hover, :focus-visible) { color: var(--giallo); }
+.aggancio:is(:hover, :focus-visible) { color: var(--notte); }
 .aggancio:is(:hover, :focus-visible)::before { scale: 1.25; }
 .aggancio[hidden] { display: none; }
 .testata nav button { background: none; border: 0; color: inherit; font: inherit; font-weight: 700; cursor: pointer; pointer-events: auto; }
+
+.testata nav [data-apri] { padding: .5rem .8rem; color: var(--vernice); }
+.testata nav [data-apri]:hover { color: var(--notte); }
 
 .testata nav .cori { display: flex; align-items: center; gap: .4rem; }
 .cori svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -175,19 +188,18 @@ html:not(.sale) .cori { display: none !important; }
 
 /* ---------- Scelta della coreografia ---------- */
 .coreografie {
-  position: fixed; z-index: 6; left: 50%; bottom: calc(max(1.25rem, 3svh) + 3.4rem); translate: -50% 0; width: min(46rem, calc(100vw - 2rem));
+  position: fixed; z-index: 6; left: 50%; bottom: calc(max(1.25rem, 3svh) + 4.1rem); translate: -50% 0; width: min(46rem, calc(100vw - 2rem));
   display: grid; grid-template-columns: 3rem 1fr 3rem; align-items: center; text-align: center; opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s;
 }
 .coreografie.visibile { opacity: 1; visibility: visible; }
 .coreografie b { display: block; font: 400 clamp(1.45rem, 2.6vw, 2.1rem)/1.1 var(--titoli); color: var(--giallo); text-wrap: balance; }
 .coreografie p span { display: block; padding-top: .3rem; font-weight: 700; }
-.coreografie .freccia { min-height: 4rem; display: grid; place-items: center; border: 0; background: none; color: var(--panna); cursor: pointer; }
-.freccia svg { fill: none; stroke: currentColor; stroke-width: 4.5; }
-.coreografie .freccia:hover { color: var(--giallo); }
-.coreografie div { grid-column: 1 / -1; display: flex; justify-content: space-between; margin-top: .5rem; }
-.coreografie div button { min-height: 2.75rem; padding: .4rem .1rem; border: 0; background: none; color: var(--panna); font: 700 1rem/1 var(--testo); font-variant-numeric: tabular-nums; cursor: pointer; opacity: .75; }
-.coreografie div button:hover { opacity: 1; }
-.coreografie div button[aria-pressed=true] { opacity: 1; color: var(--giallo); text-decoration: underline; text-decoration-thickness: 4px; text-underline-offset: .45em; }
+.coreografie .freccia { min-height: 3.2rem; display: grid; place-items: center; border: 0; background: none; color: var(--vernice); cursor: pointer; }
+.freccia svg { width: 1.1rem; height: 1.8rem; fill: none; stroke: currentColor; stroke-width: 4.5; }
+.coreografie div { grid-column: 1 / -1; display: flex; margin-top: .7rem; }
+.coreografie div button { flex: 1; min-height: 2.75rem; padding: .4rem 0; border: 0; background: none; color: #3a1018; font: 700 1rem/1 var(--testo); font-variant-numeric: tabular-nums; cursor: pointer; }
+.coreografie div button:hover { color: var(--vernice); }
+.coreografie div button[aria-pressed=true] { color: var(--panna); background: var(--vernice); clip-path: polygon(6% 10%, 96% 4%, 100% 88%, 2% 96%); }
 
 /* ---------- Adesivo staccato dal seggiolino ---------- */
 #scheda.staccato { width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 1rem; background: none; overflow: hidden; }
@@ -197,9 +209,8 @@ html:not(.sale) .cori { display: none !important; }
 #scheda.staccato h2 { padding: 0; font-size: clamp(1.3rem, 3vw, 1.9rem); text-align: center; }
 .staccato :is(h2, .scarica) { animation: compare .35s .45s both; }
 .staccato .scarica { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .6rem 1.8rem; margin-top: .9rem; }
-.staccato .chiudi { position: fixed; float: none; top: 1rem; right: clamp(1rem, 3vw, 2.25rem); width: 3rem; height: 3rem; padding: 0; background: none; font-size: 0; }
-.staccato .chiudi::before { content: '\2715'; font: 400 1.8rem/3rem var(--testo); }
-.staccato .chiudi:hover { color: var(--giallo); }
+.staccato .chiudi { position: fixed; float: none; top: 1rem; right: clamp(1rem, 3vw, 2.25rem); width: 3rem; height: 3rem; padding: 0; font-size: 0; }
+.staccato .chiudi::after { content: '\2715'; font: 700 1.5rem/1 var(--testo); }
 body:has(#scheda.staccato[open]) :is(.agganci, .scorri, .testata) { opacity: 0; }
 .agganci, .testata { transition: opacity .3s; }
 @keyframes compare { from { opacity: 0; } }
@@ -210,11 +221,11 @@ body:has(#scheda.staccato[open]) :is(.agganci, .scorri, .testata) { opacity: 0; 
 #scheda::backdrop { background: rgb(20 3 7 / .72); }
 #scheda h2 { font-size: clamp(1.6rem, 4vw, 2.6rem); padding-right: 6rem; outline: 0; }
 #scheda h3 { font: 400 1.35rem/1.2 var(--titoli); margin-top: 2rem; }
-.chiudi { position: sticky; float: right; top: 0; z-index: 1; min-height: 2.75rem; padding: .3rem .6rem .85rem; font-size: 1.1rem; background-color: var(--bordeaux); }
-.linguette { display: flex; gap: 2rem; margin-top: 1rem; }
-.linguette button { --larga: 0; min-height: 2.75rem; padding: .3rem 0 .85rem; }
-.linguette button:hover { color: var(--giallo); }
-.linguette button[aria-pressed=true] { --larga: 100%; color: var(--giallo); }
+.chiudi { position: sticky; float: right; top: 0; z-index: 1; padding: .6rem 1.1rem; }
+.linguette { display: flex; gap: .8rem; margin-top: 1rem; }
+.linguette button { padding: .6rem 1.3rem; }
+.linguette button[aria-pressed=true] { color: var(--notte); }
+.linguette button[aria-pressed=true]::before { background: var(--giallo); }
 .griglia { list-style: none; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); margin-top: 1.2rem; }
 .griglia button { width: 100%; height: 100%; display: grid; grid-template-rows: 9rem auto; gap: .5rem; border: 0; background: none; color: inherit; font: 700 .95rem/1.3 var(--testo); cursor: pointer; }
 .griglia img { width: 100%; height: 100%; object-fit: contain; transition: rotate .15s; }
@@ -231,11 +242,11 @@ body:has(#scheda.staccato[open]) :is(.agganci, .scorri, .testata) { opacity: 0; 
 .uno.logo > img { background: var(--panna); padding: 1.25rem; }
 .scarica { display: grid; gap: .8rem; justify-items: start; }
 .scarica .prezzo { font: 400 2.6rem/1 var(--titoli); color: var(--giallo); }
-.indietro { min-height: 2.75rem; border: 0; background: none; color: inherit; font: 700 1rem/1 var(--testo); text-decoration: underline; text-underline-offset: .25em; cursor: pointer; }
+.indietro { padding: .6rem 1.1rem; font-size: 1rem; }
 
 /* telefono in orizzontale: tutto su una riga bassa, la curva resta libera */
 @media (max-height: 520px) {
-  .coreografie { bottom: 4.1rem; }
+  .coreografie { bottom: 4.6rem; }
   .coreografie b { font-size: 1.3rem; }
   .coreografie p span { padding-top: 0; font-size: .9rem; }
   .coreografie .freccia { min-height: 2.75rem; }
@@ -250,19 +261,21 @@ body:has(#scheda.staccato[open]) :is(.agganci, .scorri, .testata) { opacity: 0; 
   .griglia { grid-template-columns: repeat(2, 1fr); }
   .griglia button { grid-template-rows: 8rem auto; }
   .coreografie { grid-template-columns: 2.75rem 1fr 2.75rem; }
-  .coreografie div button { min-width: 1.75rem; padding: .4rem 0; font-size: .95rem; }
+  .coreografie div button { min-width: 0; font-size: .95rem; }
   .coreografie div button span { display: none; }
   .scorri.inizio { left: auto; right: 1.25rem; translate: 0 .8rem; }
   .scorri.inizio.visibile { translate: 0 0; }
   body { font-size: 1rem; }
-  .testata :is(a, nav button) { font-size: .9rem; }
-  .testata nav { gap: .7rem; }
+  .testata :is(a, nav button) { font-size: .85rem; }
+  .testata nav { gap: .55rem; }
+  .testata nav [data-apri] { padding: .4rem; }
   .testata nav .cori { position: absolute; right: .6rem; top: calc(100% - 1.9rem); min-height: 2.75rem; padding: 0 .5rem; filter: drop-shadow(0 1px 3px rgb(20 3 7 / .9)); }
   .contatore { font-size: 0; }
   .contatore b { font-size: 2.1rem; }
   .contatore img { height: 2.9rem; }
   .etichetta span { font-size: .85rem; }
   .guarda { flex-direction: column; align-items: center; gap: .1rem; text-align: center; width: calc(100vw - 2rem); }
+  :is(.guarda, .arrivo) .bottone { font-size: 1.1rem; padding-inline: 1.2rem; white-space: nowrap; }
   .pezzi { grid-template-columns: 1fr; gap: .6rem; }
   .pezzi li { grid-template-columns: min(28vw, 15svh) 1fr auto; align-items: center; gap: .9rem; }
   .pezzi img { grid-column: auto; height: auto; aspect-ratio: 1; }

@@ -127,7 +127,7 @@ function creaAgganci() {
     ['Scegli il tuo adesivo', 'adesivi', S.clone().setY(S.y + 0.02), 3.97, 4.1],
   ]
   for (const [testo, azione, p, da, a] of elenco) {
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'aggancio'; b.textContent = testo; b.hidden = true
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'aggancio'; b.append(Object.assign(document.createElement('span'), { textContent: testo })); b.hidden = true
     b.addEventListener('click', () => scheda.apri(azione)); $('#agganci').append(b); agganci.push({ b, p, da, a, l: 0, h: 0 })
   }
 }
@@ -140,7 +140,7 @@ function segui(W, H) {
     if (!vede) continue
     let x = (tmp.x * 0.5 + 0.5) * W, y = (-tmp.y * 0.5 + 0.5) * H
     if (!q.l) { q.l = b.offsetWidth; q.h = b.offsetHeight }
-    const w = q.l / 2 + 8; x = clamp(x, w, W - w); y = clamp(y, 84, vh - q.h / 2 - 12)
+    const w = q.l / 2 + 8; x = clamp(x, w, W - w); y = clamp(y, 84, vh - q.h - Math.min(118, vh * 0.17)) // sopra alla scritta "Scorri"
     stile(b, 'translate', `${x.toFixed(1)}px ${y.toFixed(1)}px`)
   }
 }
@@ -263,11 +263,12 @@ function quadro(ora) {
 }
 
 // ---------- "Scorri": torna ogni volta che uno resta fermo ----------
+const finale = $('.quadro-arrivo')
 let mosso = performance.now(), dov = -1, giriInvito = 0, fondoPagina = 0
 function invito(ora) {
   const scrollY = window.scrollY
   if (Math.abs(scrollY - dov) > 2 || corsa || trascina || $('#scheda').open) { mosso = ora; dov = scrollY }
-  const inizio = scrollY < vh * 0.1, fondo = scrollY > fondoPagina - vh * 0.15
+  const inizio = scrollY < vh * 0.1, fondo = scrollY > fondoPagina - vh * 0.15 || finale.classList.contains('attivo')
   scorri.classList.toggle('visibile', !fondo && !versoCampo && ora - mosso > (inizio ? 900 : 2600))
   scorri.classList.toggle('inizio', inizio); scorri.classList.toggle('solo', inizio || guarda.classList.contains('visibile'))
   // se sotto c'e' gia' il tasto delle coreografie ci si mette sopra
