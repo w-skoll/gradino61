@@ -67,13 +67,13 @@ export function creaSventolata({ u, nebbia, leggero }) {
   }
   for (const l of Object.values(spicchi)) if (l.length) distesa(l)
 
-  // lo striscione, tenuto alto sopra la vetrata
-  const L = 43, H = L * 138 / 2048, R = 54.1, telo = new THREE.PlaneGeometry(1, 1, 60, 3), tp = telo.attributes.position
-  for (let i = 0; i < tp.count; i++) tp.setXYZ(i, ...P.punto((tp.getX(i) * L / R) * 57.296, R, 4.05 + (tp.getY(i) + 0.5) * H))
+  // lo striscione, steso sulla vetrata sopra quelli dei gruppi
+  const L = 43, H = L * 138 / 2048, R = 53.3, GIU = 1.36, telo = new THREE.PlaneGeometry(1, 1, 60, 3), tp = telo.attributes.position
+  for (let i = 0; i < tp.count; i++) tp.setXYZ(i, ...P.punto((tp.getX(i) * L / R) * 57.296, R, GIU + (tp.getY(i) + 0.5) * H))
   telo.computeBoundingSphere()
   const scritta = new THREE.Mesh(telo, new THREE.ShaderMaterial({
     side: THREE.DoubleSide, uniforms: { ...u, uM: { value: null } },
-    vertexShader: 'uniform float uT, uK; varying vec2 vU; varying float vD; void main(){ vU = uv; vec3 p = position; float k = smoothstep(.25, .8, uK - abs(uv.x - .5)*.3); p.y = 4.05 + (p.y - 4.05)*k + sin(uv.x*40. + uT*2.)*.05*k; p.z += sin(uv.x*55. - uT*2.6 + uv.y*2.)*.07; vec4 m = modelViewMatrix*vec4(p, 1.); vD = length(m.xyz); gl_Position = projectionMatrix*m; }',
+    vertexShader: `uniform float uT, uK; varying vec2 vU; varying float vD; void main(){ vU = uv; vec3 p = position; float k = smoothstep(.25, .8, uK - abs(uv.x - .5)*.3); p.y = ${(GIU + H).toFixed(3)} - (${(GIU + H).toFixed(3)} - p.y)*k + sin(uv.x*40. + uT*2.)*.05*k; p.z += sin(uv.x*55. - uT*2.6 + uv.y*2.)*.07; vec4 m = modelViewMatrix*vec4(p, 1.); vD = length(m.xyz); gl_Position = projectionMatrix*m; }`,
     fragmentShader: `uniform sampler2D uM; uniform float uT; varying vec2 vU; varying float vD; void main(){ gl_FragColor = vec4(texture2D(uM, vU).rgb*(.95 + .08*sin(vU.x*110. - uT*2.6)), 1.); ${nebbia} }`,
   }))
   gruppo.add(scritta)

@@ -243,19 +243,9 @@ def folla(nome, liv, fine):  # chi sta intorno: una figura intera per posa, a du
     P['mio'] = Pezzo().add(lambda p: smax(manica(p), p[:, 1] - 1.112, .008), [.2, .5, -.1], [.4, 1.16, .1], h * .45, 'maglia').add(lambda p: mano(p, V(.3, 1.14, 0), V(0, 1, .06), V(0, 0, 1), 2, -1), [.17, 1.06, -.09], [.43, 1.36, .11], .0028 * h / .0165, 'pelle', True).fine()
     P['berretto'] = Pezzo().add(berretto, [-.13, 1.62, -.16], [.13, 1.84, .14], h * .55, 'capelli').fine(); P['ciuffo'] = Pezzo().add(ciuffo, [-.13, 1.52, -.17], [.13, 1.84, .14], h * .5, 'capelli').fine()
     scrivi(nome, P)
-def giocatori(nome, liv):  # chi gioca: braccia larghe e gambe dritte, a muoverle ci pensa src/giocatori.js
-    P = {}; m = [V(.56, .98, .03), V(-.56, .98, .03)]; lo, hi = confini(m); suole = lambda X: np.where(X[:, 1] < .025, ZONE['suola'], ZONE['scarpe'])
-    for k, h in liv:
-        z = Pezzo().add(lambda p: maglia(p, m), lo, hi, h, 'maglia').add(lambda p: nude(p, m), lo, hi, h, 'pelle').add(lambda p: testa(p, False) - .001, [-.14, 1.42, -.17], [.14, 1.8, .17], h * .62, 'pelle').add(capelli, [-.14, 1.48, -.17], [.14, 1.84, .16], h * .75, 'capelli')
-        z.add(lambda p: calzoni(p, True), [-.29, .4, -.22], [.29, 1.0, .22], h, 'calzoni').add(gambe, [-.26, .02, -.18], [.26, .74, .18], h * .85, lambda X: np.where(X[:, 1] < .42, ZONE['sciarpa'], ZONE['pelle'])).add(scarpe, [-.3, -.05, -.2], [.3, .2, .32], h * .8, suole)
-        for i, c in enumerate(m):
-            s = 1 if i == 0 else -1; _, go, c = braccio(c, s); u = (c - go) / np.linalg.norm(c - go); z.add(lambda p: mano(p, c - u * .055, u, V(-s, 0, .2), False, s), c - .15, c + .15, h * .5, 'pelle', True)
-        P[k] = z.fine()
-    scrivi(nome, P)
 D = 'strumenti/grezzi/' # poi: node strumenti/snellisci.mjs
 cosa = sys.argv[1] if len(sys.argv) > 1 else 'tutto'
 if cosa in ('a', 'tutto'): vicine(D + 'gruppo.bin', 1.7, 1.3)
 if cosa in ('b', 'tutto'): vicine(D + 'gruppo-tel.bin', 2.05, 1.8)
 if cosa in ('c', 'tutto'): folla(D + 'folla.bin', (('v', .036), ('m', .062), ('l', .088)), .0165)
 if cosa in ('d', 'tutto'): folla(D + 'folla-tel.bin', (('v', .045), ('m', .068), ('l', .092)), .022)
-if cosa in ('e', 'tutto'): giocatori(D + 'giocatori.bin', (('v', .024), ('l', .05)))

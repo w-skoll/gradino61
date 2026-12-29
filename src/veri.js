@@ -260,7 +260,7 @@ export async function creaVeri({ renderer, base, leggero, tempo, salto = { value
     return { nome, livelli, materiale, semplice, ciuffi, roba, buio: buio(folla) }
   }
 
-  return { persona, gregge }
+  return { persona, gregge, env }
 }
 
 // chi canta, chi sbatte gli occhi: la faccia di ognuno, a tempo suo

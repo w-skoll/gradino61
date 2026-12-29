@@ -5,6 +5,7 @@ import { GRUPPI } from './gruppi.js'
 import { creaNostri, seggiolino, foglio } from './nostri.js'
 import { creaCoreografie } from './coreografie.js'
 import { creaGiocatori } from './giocatori.js'
+import { caricaCalciatori } from './calciatori.js'
 import { creaBagliore } from './bagliore.js'
 import { creaVeri, viso } from './veri.js'
 import { creaSchiera } from './schiera.js'
@@ -101,9 +102,9 @@ export async function creaOlimpico(canvas, { leggero, luce: oraLuce = { giorno: 
   const alSole = [] // cose senza ombra propria che di giorno devono schiarirsi: [materiale, colore di notte, quanto]
   const schiara = (m, k) => { alSole.push([m, m.color.clone(), k]); return m }
   const salto = { value: 0.3 }, alza = { value: 0 }, toccabili = []
-  const mFolla = caricaModelli(`${base}modelli/folla${leggero ? '-tel' : ''}.bin`, primo), mGruppo = caricaModelli(`${base}modelli/gruppo${leggero ? '-tel' : ''}.bin`, primo), mGiocatori = caricaModelli(`${base}modelli/giocatori.bin`, mGruppo)
+  const mFolla = caricaModelli(`${base}modelli/folla${leggero ? '-tel' : ''}.bin`, primo), mGruppo = caricaModelli(`${base}modelli/gruppo${leggero ? '-tel' : ''}.bin`, primo)
   // le persone vere arrivano dopo tutto il resto: se non arrivano restano le figure scolpite
-  const mVeri = Promise.allSettled([mFolla, mGiocatori]).then(() => creaVeri({ renderer, base, leggero, tempo, salto, alza, respiro }))
+  const mVeri = Promise.allSettled([mFolla, mGruppo]).then(() => creaVeri({ renderer, base, leggero, tempo, salto, alza, respiro }))
   const nostri = creaNostri({ cartella: base + 'img/', carica, sporca: () => api.sporca(), tempo, prepara, leggero, modelli: mGruppo }); scene.add(nostri.gruppo)
 
   await respiro()
@@ -285,7 +286,7 @@ export async function creaOlimpico(canvas, { leggero, luce: oraLuce = { giorno: 
     for (let i = 0; i < 9; i++) { const [x, , z] = P.punto(g, 53.55 - i * 0.2, 0); barre.push(new THREE.BoxGeometry(0.04, 2, 0.04).translate(x, 3.1, z)) }
     for (const y of [2.1, 4.1]) { const a = V(P.punto(g, 53.68, y)), b = V(P.punto(g, 51.9, y)); barre.push(new THREE.BoxGeometry(0.06, 0.06, 1.78).rotateY(Math.atan2(b.x - a.x, b.z - a.z)).translate((a.x + b.x) / 2, y, (a.z + b.z) / 2)) }
   }
-  scene.add(new THREE.Mesh(mergeGeometries(barre), giallo))
+  const cancello = new THREE.Mesh(mergeGeometries(barre), giallo); scene.add(cancello)
 
   await respiro()
   // ---------- scalinata interna, dal piano terra alla luce ----------
@@ -515,7 +516,7 @@ export async function creaOlimpico(canvas, { leggero, luce: oraLuce = { giorno: 
   const angoli = new THREE.InstancedMesh(mergeGeometries([new THREE.CylinderGeometry(0.03, 0.03, 1.5, 6).translate(0, 0.75, 0), new THREE.BoxGeometry(0.42, 0.3, 0.02).translate(0.22, 1.33, 0)]), new THREE.MeshLambertMaterial({ color: '#fab906' }), 4)
   ;[[34, 52.5], [-34, 52.5], [34, -52.5], [-34, -52.5]].forEach(([x, z], i) => angoli.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, 0, z))); scene.add(angoli)
 
-  const partita = creaGiocatori({ scene, modelli: mGiocatori, leggero, sporca: () => api.sporca() })
+  const partita = creaGiocatori({ scene, leggero, prepara, sporca: () => api.sporca(), calciatori: quanti => mVeri.then(v => caricaCalciatori({ renderer, base, leggero, env: v.env, quanti })) })
 
   await respiro()
   // ---------- copertura ----------
@@ -739,7 +740,7 @@ export async function creaOlimpico(canvas, { leggero, luce: oraLuce = { giorno: 
     const reale = coperto ? null : schiera.reale, fin = VERI.map(d => d * d * stringe); reale?.vuota(); if (!reale) schiera.reale?.vuota()
     for (const r of reti) vuota(r); vuota(capi)
     for (const u of chi) {
-      if (u.i >= 0 && sottoTelo) continue
+      if (u.i >= 0 && sottoTelo && u.y > 4.1) continue // le prime file restano appoggiate alla vetrata, sotto il telo
       const d = (u.x - x) ** 2 + (u.y - y) ** 2 + (u.z - z) ** 2; if ((u.x - x) ** 2 + (u.z - z) ** 2 < 0.33 && Math.abs(u.y - y) < 1.5) continue // la camera gli passa attraverso
       palla.center.set(u.x, u.y, u.z); palla.radius = 1.4; if (!tronco.intersectsSphere(palla)) continue
       const posa = u.r >= 0 && alza.value > u.r * 0.6 + 0.12 ? 1 : u.k
@@ -801,7 +802,7 @@ export async function creaOlimpico(canvas, { leggero, luce: oraLuce = { giorno: 
     return m
   }
   // lo striscione segue la curva della balaustra; un lato si legge dal campo, l'altro dai gradoni
-  const copribili = [...ringhiereSud] // striscioni che i teli delle coreografie coprono: intanto si tolgono
+  const copribili = [...ringhiereSud, cancello] // striscioni che i teli delle coreografie coprono: intanto si tolgono
   const appendi = (nome, g, r, y, h, sotto) => {
     const teli = [0, 1].map(() => new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 24, 1)))
     const m = conPieghe(new THREE.MeshBasicMaterial({ color: '#d2c8c5', map: carica(nome, t => {
@@ -1007,7 +1008,7 @@ export async function creaOlimpico(canvas, { leggero, luce: oraLuce = { giorno: 
       await aPezzi(subito); figure(subito)
       while (daCaricare.length) { renderer.initTexture(daCaricare.shift()); await respiro() }
       pronto = true; api.sporca()
-      primo.then(() => { figure(dopo); return aPezzi(dopo) }).then(() => { avanza(0.8); return Promise.allSettled([mFolla, mGruppo, mGiocatori, arrivate()]) }).then(() => { avanza(0.92); const tutti = []; scene.traverse(o => { if (siDisegna(o)) tutti.push(o) }); return aPezzi(tutti) }).catch(() => {}).then(() => { scaldato = 1 })
+      primo.then(() => { figure(dopo); return aPezzi(dopo) }).then(() => { avanza(0.8); return Promise.allSettled([mFolla, mGruppo, arrivate()]) }).then(() => { avanza(0.92); const tutti = []; scene.traverse(o => { if (siDisegna(o)) tutti.push(o) }); return aPezzi(tutti) }).catch(() => {}).then(() => { scaldato = 1 })
     },
     disegna(t, fumo, foga, buio = 0, abbaglio = 0) {
       if (!pronto) return

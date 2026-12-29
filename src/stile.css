@@ -117,7 +117,8 @@ h2 { font: 400 clamp(1.7rem, 4.2vw, 3.5rem)/1.04 var(--titoli); letter-spacing: 
 }
 .guarda.visibile { opacity: 1; visibility: visible; }
 .guarda::before { content: ''; position: absolute; z-index: -1; inset: -3.5rem -50vw -6rem; background: linear-gradient(transparent, rgb(29 11 17 / .85) 45%); }
-.guarda.campo::before { top: -12rem; background: linear-gradient(transparent, rgb(29 11 17 / .82) 45%); } /* prende anche la barra delle coreografie */
+.guarda p:empty { display: none; }
+.guarda.campo::before { top: -12rem; background: linear-gradient(transparent, rgb(29 11 17 / .72) 70%); } /* prende anche la barra delle coreografie */
 .guarda .bottone { pointer-events: auto; white-space: nowrap; }
 .quadro-arrivo { place-items: end start; padding-bottom: clamp(1.5rem, 5svh, 3.5rem); background: linear-gradient(transparent 52%, rgb(20 6 11 / .85)); }
 .arrivo { display: grid; justify-items: start; gap: .7rem; text-shadow: 0 1px 2px rgb(20 3 7 / .9), 0 0 18px rgb(20 3 7 / .8); }
@@ -174,16 +175,19 @@ html:not(.sale) .cori { display: none !important; }
 
 /* ---------- Scelta della coreografia ---------- */
 .coreografie {
-  position: fixed; z-index: 6; left: 50%; bottom: calc(max(1.5rem, 4svh) + 4rem); translate: -50% 0; width: max-content; max-width: calc(100vw - 2rem); text-align: center;
-  opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s;
+  position: fixed; z-index: 6; left: 50%; bottom: calc(max(1.25rem, 3svh) + 3.4rem); translate: -50% 0; width: min(46rem, calc(100vw - 2rem));
+  display: grid; grid-template-columns: 3rem 1fr 3rem; align-items: center; text-align: center; opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s;
 }
 .coreografie.visibile { opacity: 1; visibility: visible; }
-.coreografie p { padding-bottom: .3rem; min-height: 2.2rem; }
-.coreografie b { font: 400 1.35rem/1.3 var(--titoli); color: var(--giallo); margin-right: .5rem; }
-.coreografie div { display: grid; grid-template-columns: repeat(9, auto); gap: 0 1.05rem; justify-content: center; }
-.coreografie button { --larga: 0; min-height: 2.75rem; padding: .3rem 0 .75rem; font-size: 1rem; white-space: nowrap; }
-.coreografie button:hover { color: var(--giallo); }
-.coreografie button[aria-pressed=true] { --larga: 100%; color: var(--giallo); }
+.coreografie b { display: block; font: 400 clamp(1.45rem, 2.6vw, 2.1rem)/1.1 var(--titoli); color: var(--giallo); text-wrap: balance; }
+.coreografie p span { display: block; padding-top: .3rem; font-weight: 700; }
+.coreografie .freccia { min-height: 4rem; display: grid; place-items: center; border: 0; background: none; color: var(--panna); cursor: pointer; }
+.freccia svg { fill: none; stroke: currentColor; stroke-width: 4.5; }
+.coreografie .freccia:hover { color: var(--giallo); }
+.coreografie div { grid-column: 1 / -1; display: flex; justify-content: space-between; margin-top: .5rem; }
+.coreografie div button { min-height: 2.75rem; padding: .4rem .1rem; border: 0; background: none; color: var(--panna); font: 700 1rem/1 var(--testo); font-variant-numeric: tabular-nums; cursor: pointer; opacity: .75; }
+.coreografie div button:hover { opacity: 1; }
+.coreografie div button[aria-pressed=true] { opacity: 1; color: var(--giallo); text-decoration: underline; text-decoration-thickness: 4px; text-underline-offset: .45em; }
 
 /* ---------- Adesivo staccato dal seggiolino ---------- */
 #scheda.staccato { width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 1rem; background: none; overflow: hidden; }
@@ -229,11 +233,13 @@ body:has(#scheda.staccato[open]) :is(.agganci, .scorri, .testata) { opacity: 0; 
 .scarica .prezzo { font: 400 2.6rem/1 var(--titoli); color: var(--giallo); }
 .indietro { min-height: 2.75rem; border: 0; background: none; color: inherit; font: 700 1rem/1 var(--testo); text-decoration: underline; text-underline-offset: .25em; cursor: pointer; }
 
-/* schermo stretto o basso: il titolo sta nel cielo, sopra la curva, cosi' lo striscione resta libero */
-@media (max-width: 760px), (max-height: 520px) {
-  .coreografie { --cima: 3.75rem; top: var(--cima); display: flex; flex-direction: column; justify-content: space-between; pointer-events: none; }
-  .coreografie button { pointer-events: auto; }
-  .coreografie:not(.visibile) button { pointer-events: none; }
+/* telefono in orizzontale: tutto su una riga bassa, la curva resta libera */
+@media (max-height: 520px) {
+  .coreografie { bottom: 4.1rem; }
+  .coreografie b { font-size: 1.3rem; }
+  .coreografie p span { padding-top: 0; font-size: .9rem; }
+  .coreografie .freccia { min-height: 2.75rem; }
+  .coreografie div { margin-top: 0; }
 }
 @media (max-width: 760px) {
   .tre { grid-template-columns: 1fr; }
@@ -243,11 +249,9 @@ body:has(#scheda.staccato[open]) :is(.agganci, .scorri, .testata) { opacity: 0; 
   .uno > img { max-height: 40dvh; }
   .griglia { grid-template-columns: repeat(2, 1fr); }
   .griglia button { grid-template-rows: 8rem auto; }
-  .coreografie { width: calc(100vw - 2rem); bottom: calc(max(1.5rem, 4svh) + 7rem); --cima: 6.75rem; }
-  .coreografie p { min-height: 3.6rem; }
-  .coreografie p span { display: block; font-size: .92rem; }
-  .coreografie div { grid-template-columns: repeat(6, auto); gap: 0 .35rem; justify-content: space-between; }
-  .coreografie button { font-size: .95rem; min-width: 2.75rem; }
+  .coreografie { grid-template-columns: 2.75rem 1fr 2.75rem; }
+  .coreografie div button { min-width: 1.75rem; padding: .4rem 0; font-size: .95rem; }
+  .coreografie div button span { display: none; }
   .scorri.inizio { left: auto; right: 1.25rem; translate: 0 .8rem; }
   .scorri.inizio.visibile { translate: 0 0; }
   body { font-size: 1rem; }

@@ -46,14 +46,14 @@ const morbido = x => x * x * (3 - 2 * x)
 
 const N = P.TUNNEL
 const guardaVerso = (f, alza) => mira.set(pos.x - Math.sin(f) * 10, pos.y + alza * 10, pos.z + Math.cos(f) * 10)
-const evita = { x: 0, z: 0 }, CAMPO = [0, 3, -16] // a centrocampo, con lo stemma davanti e la curva di fronte
+const CAMPO = [0, 19, -20, -0.1] // sopra il centrocampo, con la curva di fronte: x, altezza, z, quanto si guarda in su
 const gobba = (t, a, b, c, d) => smoothstep(t, a, b) * (1 - smoothstep(t, c, d))
 let viste = {}
 function inquadrature() { // punti in cui la camera si ferma a leggere, dipendono dalla forma dello schermo
   const fov = stadio.fovBase(), a = stadio.camera.aspect, k = stretto()
   viste = { sedia: stadio.nostri.vicino(a, fov), finale: { occhio: new THREE.Vector3(...P.punto(G2 + (k ? 0 : 0.35), P.raggio(65.6), P.quota(65.6) + 2.7)), mira: new THREE.Vector3(k ? -11 : -8, k ? -16 : -12, 0) } }
   // sul telefono si arretra, cosi' la curva ci sta quasi tutta
-  CAMPO[1] = k ? 7 : 3; CAMPO[2] = k ? -50 : -16; evita.z = CAMPO[2]
+  CAMPO[1] = k ? 26 : 19; CAMPO[2] = k ? -50 : -20
 }
 const accosta = (v, w) => { if (w > 0) { pos.lerp(v.occhio, w); mira.sub(tmp.copy(pos)).normalize(); mira.lerp(tmp2.copy(v.mira || v.centro).sub(pos).normalize(), w).multiplyScalar(10).add(pos) } }
 const tmp2 = new THREE.Vector3()
@@ -82,7 +82,7 @@ function camera(t) {
   if (t < 3) passo(30 + Math.abs(g - N.g) * RAD * RB, 0.66, 0.035, 0.9); else if (t < 4) passo(60 + r - RB, 0.68, 0.05 * (1 - smoothstep(t, 3.9, 3.98)), 1 - smoothstep(t, 3.6, 3.76))
   const c = morbido(inCampo) // 0 seduti al 61, 1 a centrocampo
   if (c > 0) pos.set(lerp(pos.x, CAMPO[0], c), lerp(pos.y, CAMPO[1], c) + Math.sin(c * Math.PI) * 5, lerp(pos.z, CAMPO[2], c))
-  guardaVerso(lerp(g * RAD + gira, 0, c), lerp(alza, 0.06, c))
+  guardaVerso(lerp(g * RAD + gira, 0, c), lerp(alza, CAMPO[3], c))
   accosta(viste.sedia, gobba(t, SOSTA.gruppo + 0.06, 4, 4.04, 4.4))
   // finale: si sale all'indietro sopra le teste del gruppo, con tutto lo stadio davanti
   if (t > 5) { const e = morbido(clamp(t - 5, 0, 1)); accosta(viste.finale, e); pos.y += Math.sin(e * Math.PI) * 0.9; mira.y += Math.sin(e * Math.PI) * 0.9 }
@@ -162,10 +162,12 @@ addEventListener('pointermove', e => {
 })
 
 // ---------- coreografie: partono da sole, oppure si scelgono ----------
-const barra = $('#coreografie'), anni = COREOGRAFIE.map((c, i) => {
-  const b = document.createElement('button'); b.type = 'button'; b.textContent = c.anno; b.setAttribute('aria-label', `${c.anno}, ${c.nome}`); b.addEventListener('click', () => { stadio.coreo.scegli(i); accendi(i) }); $('#coreo-anni').append(b); return b
+const barra = $('#coreografie'), unAnno = COREOGRAFIE.filter((c, i) => COREOGRAFIE[i - 1]?.anno !== c.anno), anni = unAnno.map(c => {
+  const b = document.createElement('button'); b.type = 'button'; b.innerHTML = `<span>${c.anno.slice(0, 2)}</span>${c.anno.slice(2)}`; b.setAttribute('aria-label', `Coreografie del ${c.anno}`); b.addEventListener('click', () => mostra(COREOGRAFIE.indexOf(c))); $('#coreo-anni').append(b); return b
 })
-function accendi(i) { anni.forEach((b, j) => b.setAttribute('aria-pressed', String(i === j))); $('#coreo-nome').textContent = COREOGRAFIE[i].nome; $('#coreo-partita').textContent = COREOGRAFIE[i].partita }
+let mostrata = 0; const mostra = i => { i = (i + COREOGRAFIE.length) % COREOGRAFIE.length; stadio.coreo.scegli(i); accendi(i) }
+$('#coreo-prima').addEventListener('click', () => mostra(mostrata - 1)); $('#coreo-dopo').addEventListener('click', () => mostra(mostrata + 1))
+function accendi(i) { mostrata = i; anni.forEach((b, j) => b.setAttribute('aria-pressed', String(unAnno[j].anno === COREOGRAFIE[i].anno))); $('#coreo-nome').textContent = COREOGRAFIE[i].nome; $('#coreo-partita').textContent = COREOGRAFIE[i].partita }
 
 // ---------- cori: spenti all'inizio, si scaricano al primo tocco ----------
 const suono = creaSuono(import.meta.env.BASE_URL + 'audio/'), tastoCori = $('#cori')
@@ -239,7 +241,7 @@ function quadro(ora) {
   stadio.camera.position.copy(pos); stadio.camera.lookAt(mira); if (lato) stadio.camera.rotateZ(lato * 0.006)
   stadio.nostri.adesivi.muovi(passato, stadio.camera, larghezza, altezza, tempo)
   const siGioca = T > 1.75; stadio.partita.gruppo.visible = siGioca
-  if (siGioca) { stadio.partita.aggiorna(dt, versoCampo || inCampo > 0.5 ? evita : null); stadio.partita.disegna(pos, stadio.camera) }
+  if (siGioca) { stadio.partita.aggiorna(dt); stadio.partita.disegna(pos, stadio.camera) }
   if (T > 3.3) stadio.coreo.prepara()
   if (filaPrima !== fila) { filaPrima = fila; numero.textContent = fila }
   contatore.classList.toggle('arrivato', fila >= 61) // al 61 il numero diventa il logo
@@ -251,7 +253,7 @@ function quadro(ora) {
     stile(t.quadro, 'opacity', +o.toFixed(3)); t.quadro.classList.toggle('attivo', o > 0.6)
   }
   guarda.classList.toggle('visibile', libero); document.body.classList.toggle('gira', libero)
-  const scritta = inCampo > 0.85 ? 'Sei a centrocampo. Trascina per guardarti intorno.' : inCampo > 0.15 ? (versoCampo ? 'Si va a centrocampo...' : 'Si torna al 61...') : 'Sei al 61. Trascina per guardarti intorno.'
+  const scritta = inCampo > 0.85 ? '' : inCampo > 0.15 ? (versoCampo ? 'Si va a centrocampo...' : 'Si torna al 61...') : 'Sei al 61. Trascina per guardarti intorno.'
   if (dove.textContent !== scritta) dove.textContent = scritta
   sciarpata(dt); suono.segui(T, morbido(inCampo), alzate, tempo, stadio.cielo.q.pioggia)
   stadio.disegna(tempo, T < 2.1 ? 0.25 : T < 3.4 ? 0.55 : 1, T > 5.2 ? 1 : 0.4, smoothstep(T, 5.25, 5.95), abbaglio)
